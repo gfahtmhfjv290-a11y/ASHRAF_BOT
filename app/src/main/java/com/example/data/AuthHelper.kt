@@ -11,7 +11,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
@@ -70,22 +69,27 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(context, request).credential
+            val credential =
+                credentialManager.getCredential(context, request).credential
 
-            if (cred is CustomCredential &&
-                cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            if (credential is CustomCredential &&
+                credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                val token =
+                    GoogleIdTokenCredential.createFrom(credential.data).idToken
+
                 Firebase.auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(token, null)
                 ).await()
+
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("Auth", "Automatic Google sign-in failed", e)
             onUnauthenticated()
         }
     }
@@ -102,15 +106,20 @@ fun onGoogleSignInClicked(
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onAuthError("تعذر العثور على إعدادات تسجيل الدخول (default_web_client_id)")
+        onAuthError(
+            "تعذر العثور على إعدادات تسجيل الدخول (default_web_client_id)"
+        )
         return
     }
 
-    val signInOption =
-        GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(false)
+        .build()
 
     val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
+        .addCredentialOption(googleIdOption)
         .build()
 
     scope.launch {
@@ -120,12 +129,14 @@ fun onGoogleSignInClicked(
                     "يتطلب تسجيل الدخول نشاط Activity صالحاً"
                 )
 
-            val cred = credentialManager.getCredential(activity, request).credential
+            val credential =
+                credentialManager.getCredential(activity, request).credential
 
-            if (cred is CustomCredential &&
-                cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            if (credential is CustomCredential &&
+                credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
             ) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                val token =
+                    GoogleIdTokenCredential.createFrom(credential.data).idToken
 
                 Firebase.auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(token, null)
@@ -178,7 +189,10 @@ fun signOutSession(
                     ClearCredentialStateRequest()
                 )
             } catch (e: Exception) {
-                Log.w("Auth", "Failed to clear credential state: ${e.message}")
+                Log.w(
+                    "Auth",
+                    "Failed to clear credential state: ${e.message}"
+                )
             } finally {
                 Firebase.auth.signOut()
                 onSignOutComplete()
