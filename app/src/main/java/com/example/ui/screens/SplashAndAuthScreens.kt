@@ -244,9 +244,9 @@ fun AuthScreen(
                                 errorMessage = msg
                             },
                             scope = authScope,
-                            onAuthCancelled = {
+                            onAuthCancelled = { msg ->
                                 isLoading = false
-                                errorMessage = "تم إلغاء تسجيل الدخول أو لم تكتمل عملية اختيار حساب Google. حاول مرة أخرى، وإذا تكررت المشكلة أخبرني."
+                                errorMessage = msg
                             }
                         )
                     }
@@ -257,7 +257,11 @@ fun AuthScreen(
 }
 
 @Composable
-private fun FeaturePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier) {
+private fun FeaturePill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
