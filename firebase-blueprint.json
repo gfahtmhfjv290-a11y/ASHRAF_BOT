@@ -1,0 +1,333 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account record including gems wallet, role, ban status, daily reward claim tracking, and notification preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "User email from Google Sign-In" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "username": { "type": "string", "description": "Unique handle" },
+        "bio": { "type": "string", "description": "User bio" },
+        "avatarKey": { "type": "string", "description": "Selected avatar preset key" },
+        "avatarUrl": { "type": "string", "description": "Optional photo URL or picked media URI" },
+        "profileBgKey": { "type": "string", "description": "Selected navy/gold profile background preset key" },
+        "profileBgUrl": { "type": "string", "description": "Optional custom profile background URI" },
+        "fcmToken": { "type": "string", "description": "Firebase Cloud Messaging device token" },
+        "role": { "type": "string", "enum": ["OWNER", "MODERATOR", "USER"], "description": "System role" },
+        "banned": { "type": "boolean", "description": "Whether account is permanently banned" },
+        "online": { "type": "boolean", "description": "Current presence status" },
+        "gems": { "type": "integer", "description": "Current server-validated gems balance" },
+        "totalGemsEarned": { "type": "integer", "description": "Cumulative gems earned" },
+        "totalGemsSpent": { "type": "integer", "description": "Cumulative gems spent" },
+        "lastClaimDayIndex": { "type": "integer", "description": "Baghdad UTC+3 day index of last daily reward claim" },
+        "lastClaimAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last daily reward claim" },
+        "notifyMessages": { "type": "boolean", "description": "Chat message notification toggle" },
+        "notifyGifts": { "type": "boolean", "description": "Gift received notification toggle" },
+        "notifyRewards": { "type": "boolean", "description": "Daily reward notification toggle" },
+        "notifySupport": { "type": "boolean", "description": "Support reply notification toggle" },
+        "notifyAnnouncements": { "type": "boolean", "description": "Official announcement notification toggle" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "email", "displayName", "username", "role", "banned", "online", "gems", "totalGemsEarned", "totalGemsSpent", "lastClaimDayIndex", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly visible non-PII profile card for room members, friends search, and chat sender attribution.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "profileBgKey": { "type": "string" },
+        "profileBgUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "MODERATOR", "USER"] },
+        "online": { "type": "boolean" },
+        "banned": { "type": "boolean" },
+        "discoverable": { "type": "boolean" },
+        "giftsReceivedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "username", "role", "online", "banned", "discoverable", "giftsReceivedCount", "createdAt", "updatedAt"]
+    },
+    "GemTransaction": {
+      "title": "GemTransaction",
+      "description": "Ledger entry for every gem earn, spend, gift, or owner grant.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txType": { "type": "string", "enum": ["DAILY_REWARD", "GIFT_SENT", "GIFT_RECEIVED", "ROOM_CREATED", "OWNER_GRANT", "OWNER_DEDUCT"] },
+        "amount": { "type": "integer" },
+        "title": { "type": "string" },
+        "relatedUserId": { "type": "string" },
+        "relatedRoomId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "txType", "amount", "title", "createdAt"]
+    },
+    "ReceivedGift": {
+      "title": "ReceivedGift",
+      "description": "Record of a gift received by a user inside a chat room.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "roomId": { "type": "string" },
+        "roomName": { "type": "string" },
+        "giftKey": { "type": "string", "enum": ["ROSE", "HEART", "DIAMOND", "CROWN", "TROPHY", "CAR"] },
+        "giftName": { "type": "string" },
+        "cost": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "senderId", "senderName", "roomId", "giftKey", "giftName", "cost", "createdAt"]
+    },
+    "FriendLink": {
+      "title": "FriendLink",
+      "description": "User-scoped friend entry referencing another user's public profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "friendUid": { "type": "string" },
+        "friendName": { "type": "string" },
+        "friendUsername": { "type": "string" },
+        "friendAvatarKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "friendUid", "friendName", "friendUsername", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User-scoped notification feed item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "notifType": { "type": "string", "enum": ["MESSAGE", "GIFT", "REWARD", "SUPPORT", "ANNOUNCEMENT"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "notifType", "title", "body", "read", "createdAt"]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Public social chat and voice room.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "coverKey": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "active": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "micsLocked": { "type": "boolean" },
+        "memberCount": { "type": "integer" },
+        "moderatorIds": { "type": "array" },
+        "bannedUserIds": { "type": "array" },
+        "mutedUserIds": { "type": "array" },
+        "pinnedMessageText": { "type": "string" },
+        "pinnedMessageSender": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "coverKey", "creatorId", "creatorName", "active", "locked", "micsLocked", "memberCount", "moderatorIds", "bannedUserIds", "mutedUserIds", "createdAt", "updatedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Instant chat message or gift banner inside a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderAvatarKey": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "msgType": { "type": "string", "enum": ["TEXT", "GIFT", "SYSTEM"] },
+        "text": { "type": "string" },
+        "giftKey": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderId", "senderName", "msgType", "text", "createdAt"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Active member presence inside a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "role": { "type": "string" },
+        "roomRole": { "type": "string", "enum": ["OWNER", "MOD", "MEMBER"] },
+        "muted": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "userId", "displayName", "role", "roomRole", "muted", "joinedAt"]
+    },
+    "MicSeat": {
+      "title": "MicSeat",
+      "description": "Voice seat inside a room (index 0..7).",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "seatIndex": { "type": "integer" },
+        "occupantUid": { "type": "string" },
+        "occupantName": { "type": "string" },
+        "occupantAvatarKey": { "type": "string" },
+        "micMuted": { "type": "boolean" },
+        "adminMuted": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "seatIndex", "occupantUid", "occupantName", "micMuted", "adminMuted", "speaking", "locked", "updatedAt"]
+    },
+    "WebRtcSignal": {
+      "title": "WebRtcSignal",
+      "description": "Peer-to-peer WebRTC signaling message (SDP offer, SDP answer, or ICE candidate) between active voice seat occupants.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "signalType": { "type": "string", "enum": ["OFFER", "ANSWER", "ICE"] },
+        "sdpOrCandidate": { "type": "string" },
+        "sdpMid": { "type": "string" },
+        "sdpMLineIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "fromUid", "toUid", "signalType", "sdpOrCandidate", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Technical support ticket submitted to administration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "REPLIED", "CLOSED"] },
+        "lastReplyText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "SupportReply": {
+      "title": "SupportReply",
+      "description": "Reply message inside a support ticket conversation.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "fromAdmin": { "type": "boolean" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "senderId", "senderName", "fromAdmin", "message", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official broadcast announcement created by the app Owner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "authorUid", "published", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Server-controlled app settings (room creation fee, daily reward rates, ownerUid, maintenance flags).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "roomCreationCost": { "type": "integer" },
+        "ownerDailyReward": { "type": "integer" },
+        "userDailyReward": { "type": "integer" },
+        "maintenanceMode": { "type": "boolean" },
+        "publicConfig": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "roomCreationCost", "ownerDailyReward", "userDailyReward", "maintenanceMode", "publicConfig", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account and server-validated gem wallet"
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/GemTransaction" },
+      "description": "User's gem ledger history"
+    },
+    "/users/{userId}/received_gifts/{giftId}": {
+      "schema": { "$ref": "#/entities/ReceivedGift" },
+      "description": "Gifts received by the user"
+    },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/FriendLink" },
+      "description": "User's friends list"
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User's notification inbox"
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII public profile directory"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Public chat and voice rooms"
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Room real-time chat messages"
+    },
+    "/rooms/{roomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Live member presence inside a room"
+    },
+    "/rooms/{roomId}/mic_seats/{seatId}": {
+      "schema": { "$ref": "#/entities/MicSeat" },
+      "description": "8 voice seats per room"
+    },
+    "/rooms/{roomId}/webrtc_signals/{signalId}": {
+      "schema": { "$ref": "#/entities/WebRtcSignal" },
+      "description": "WebRTC peer signaling documents"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Technical support tickets"
+    },
+    "/support_tickets/{ticketId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/SupportReply" },
+      "description": "Support ticket conversation replies"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Official owner broadcasts"
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Server-controlled global app settings"
+    }
+  }
+}

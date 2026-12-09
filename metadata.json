@@ -1,0 +1,6 @@
+{
+  "name": "Ashraf Chat",
+  "description": "تطبيق دردشة اجتماعية صوتية ونصية متكامل باللغة العربية مع غرف عامة، مقاعد صوتية، جواهر وهدايا، ولوحة تحكم المالك.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
