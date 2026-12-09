@@ -1,3 +1,4 @@
+
 package com.example.data
 
 import android.app.Activity
@@ -49,26 +50,35 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
+
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
         onUnauthenticated()
         return
     }
+
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
         .setAutoSelectEnabled(true)
         .build()
+
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(googleIdOption)
         .build()
+
     scope.launch {
         try {
             val cred = credentialManager.getCredential(context, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+
+            if (cred is CustomCredential &&
+                cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -87,7 +97,7 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (String) -> Unit = {}
 ) {
     val clientId = try {
         context.getString(R.string.default_web_client_id)
@@ -95,18 +105,32 @@ fun onGoogleSignInClicked(
         onAuthError("تعذر العثور على إعدادات تسجيل الدخول (default_web_client_id)")
         return
     }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+
+    val signInOption =
+        GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
+
     scope.launch {
         try {
             val activity = context as? Activity
-                ?: throw IllegalStateException("يتطلب تسجيل الدخول نشاط Activity صالحاً")
+                ?: throw IllegalStateException(
+                    "يتطلب تسجيل الدخول نشاط Activity صالحاً"
+                )
+
             val cred = credentialManager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+
+            if (cred is CustomCredential &&
+                cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+
+                Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+
                 onAuthSuccess()
             } else {
                 onAuthError("نوع بيانات الاعتماد غير متوقع")
@@ -114,11 +138,24 @@ fun onGoogleSignInClicked(
         } catch (e: CancellationException) {
             throw e
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            Log.e("Auth", "Google credential selection cancelled", e)
+
+            val detail = e.message
+                ?.takeIf { it.isNotBlank() }
+                ?: "لم يرسل مزود Google تفاصيل إضافية"
+
+            onAuthCancelled(
+                "توقف اختيار حساب Google.\n" +
+                "نوع الخطأ: ${e.javaClass.simpleName}\n" +
+                "التفاصيل: $detail"
+            )
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "فشل تسجيل الدخول عبر Google")
+
+            onAuthError(
+                "نوع الخطأ: ${e.javaClass.simpleName}\n" +
+                "التفاصيل: ${e.localizedMessage ?: "لا توجد تفاصيل"}"
+            )
         }
     }
 }
@@ -135,8 +172,11 @@ fun signOutSession(
                 onPreSignOut()
             } catch (_: Exception) {
             }
+
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                credentialManager.clearCredentialState(
+                    ClearCredentialStateRequest()
+                )
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
