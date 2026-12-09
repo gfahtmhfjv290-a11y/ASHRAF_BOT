@@ -1,0 +1,49 @@
+{
+  "project_info": {
+    "project_number": "768546794900",
+    "firebase_url": "https://ashraf-chat-6ccea-default-rtdb.europe-west1.firebasedatabase.app",
+    "project_id": "ashraf-chat-6ccea",
+    "storage_bucket": "ashraf-chat-6ccea.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:768546794900:android:3eb72651b290e69fb17381",
+        "android_client_info": {
+          "package_name": "com.aistudio.ashrafchat.qkzrmw"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBPimOa3XRwH4GnvBr285mIGlVTYwQ8bzk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:768546794900:android:25a5ce842687f94db17381",
+        "android_client_info": {
+          "package_name": "com.ashraf.chat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBPimOa3XRwH4GnvBr285mIGlVTYwQ8bzk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
