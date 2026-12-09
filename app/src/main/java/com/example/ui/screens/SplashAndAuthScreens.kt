@@ -1,3 +1,4 @@
+
 package com.example.ui.screens
 
 import androidx.compose.animation.core.*
@@ -183,7 +184,7 @@ fun AuthScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "سجّل دخولك بأمان عبر حساب Google للانضمام إلى غرف الصوت المباشر، جمع الجواهر اليومية بتوقيت بغداد، وإرسال الهدايا الفاخرة.",
+                    text = "سجّل دخولك بأمان عبر حساب Google واستمتع بالدردشة المباشرة والتواصل مع الأصدقاء بالصوت والكتابة داخل غرف تفاعلية، وتعرّف على أصدقاء جدد، واجمع الجواهر اليومية بتوقيت بغداد وأرسل الهدايا الفاخرة.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -245,6 +246,7 @@ fun AuthScreen(
                             scope = authScope,
                             onAuthCancelled = {
                                 isLoading = false
+                                errorMessage = "تم إلغاء تسجيل الدخول أو لم تكتمل عملية اختيار حساب Google. حاول مرة أخرى، وإذا تكررت المشكلة أخبرني."
                             }
                         )
                     }
