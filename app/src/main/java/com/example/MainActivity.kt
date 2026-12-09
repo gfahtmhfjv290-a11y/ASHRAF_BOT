@@ -1,3 +1,4 @@
+
 package com.example
 
 import android.Manifest
@@ -157,12 +158,14 @@ private fun AuthenticatedShell(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = {}
     )
+
     LaunchedEffect(currentUserId) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
+
             if (!granted) {
                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -170,12 +173,17 @@ private fun AuthenticatedShell(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(mainMessage) {
-        mainMessage?.let {
-            snackbarHostState.showSnackbar(it)
+
+    // لا نمسح رسالة تهيئة الحساب قبل ظهور الحساب.
+    LaunchedEffect(mainMessage, accountState) {
+        val account = (accountState as? UiState.Success)?.data
+
+        if (account != null && mainMessage != null) {
+            snackbarHostState.showSnackbar(mainMessage!!)
             mainViewModel.clearMessage()
         }
     }
+
     LaunchedEffect(roomMessage) {
         roomMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -196,25 +204,64 @@ private fun AuthenticatedShell(
 
     when (val state = accountState) {
         is UiState.Loading -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator(color = GoldRoyal)
             }
         }
+
         is UiState.Error -> {
-            Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(state.message, color = MaterialTheme.colorScheme.error)
+            Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        state.message,
+                        color = MaterialTheme.colorScheme.error
+                    )
+
                     OutlinedButton(onClick = performSignOut) {
                         Text(stringResource(R.string.sign_out))
                     }
                 }
             }
         }
+
         is UiState.Success -> {
             val account = state.data
+
             if (account == null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = GoldRoyal)
+                // عرض خطأ إنشاء الحساب بدلاً من الدوران إلى ما لا نهاية.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        if (mainMessage != null) {
+                            Text(
+                                text = mainMessage!!,
+                                color = MaterialTheme.colorScheme.error
+                            )
+
+                            OutlinedButton(onClick = performSignOut) {
+                                Text(stringResource(R.string.sign_out))
+                            }
+                        } else {
+                            CircularProgressIndicator(color = GoldRoyal)
+                            Text("جاري تجهيز حسابك...")
+                        }
+                    }
                 }
             } else if (account.banned) {
                 BannedAccountScreen(onSignOut = performSignOut)
@@ -257,15 +304,19 @@ private fun AuthenticatedShell(
                                 roomViewModel.deleteOrCloseRoom(joinedRoom.id, deletePerm)
                             }
                         )
+
                         SnackbarHost(
                             hostState = snackbarHostState,
-                            modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 60.dp)
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .safeDrawingPadding()
+                                .padding(top = 60.dp)
                         )
                     }
                     return
                 }
 
-                // Priority 2: Sub-Pages (Support, Notifications, Owner Panel)
+                // Priority 2: Sub-Pages
                 when (subPage) {
                     SubPage.SUPPORT -> {
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -275,14 +326,25 @@ private fun AuthenticatedShell(
                                 selectedReplies = selectedTicketReplies,
                                 isBusy = isMainBusy,
                                 onSelectTicket = { mainViewModel.selectTicket(it) },
-                                onCreateTicket = { subj, desc -> mainViewModel.createSupportTicket(account.displayName, subj, desc) },
-                                onSendReply = { ticket, msg, fromAdmin -> mainViewModel.sendSupportReply(ticket, account.displayName, msg, fromAdmin) },
+                                onCreateTicket = { subj, desc ->
+                                    mainViewModel.createSupportTicket(account.displayName, subj, desc)
+                                },
+                                onSendReply = { ticket, msg, fromAdmin ->
+                                    mainViewModel.sendSupportReply(ticket, account.displayName, msg, fromAdmin)
+                                },
                                 onBack = { subPage = SubPage.NONE }
                             )
-                            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                            )
                         }
                         return
                     }
+
                     SubPage.NOTIFICATIONS -> {
                         NotificationsScreen(
                             notifications = notifications,
@@ -291,6 +353,7 @@ private fun AuthenticatedShell(
                         )
                         return
                     }
+
                     SubPage.OWNER_PANEL -> {
                         Box(modifier = Modifier.fillMaxSize()) {
                             OwnerDashboardScreen(
@@ -300,25 +363,45 @@ private fun AuthenticatedShell(
                                 supportTickets = supportTickets,
                                 appConfig = appConfig,
                                 isBusy = isMainBusy,
-                                onGrantGems = { target, amt -> mainViewModel.ownerGrantGems(target, amt) },
-                                onSetBanned = { target, banned -> mainViewModel.ownerSetBanned(target, banned) },
-                                onSetModerator = { target, mod -> mainViewModel.ownerSetModerator(target, mod) },
-                                onCloseOrDeleteRoom = { roomId, perm -> roomViewModel.deleteOrCloseRoom(roomId, perm) },
-                                onPublishAnnouncement = { t, b -> mainViewModel.ownerPublishAnnouncement(t, b) },
-                                onUpdateAppConfig = { fee, oRew, uRew, maint -> mainViewModel.ownerUpdateConfig(fee, oRew, uRew, maint) },
+                                onGrantGems = { target, amt ->
+                                    mainViewModel.ownerGrantGems(target, amt)
+                                },
+                                onSetBanned = { target, banned ->
+                                    mainViewModel.ownerSetBanned(target, banned)
+                                },
+                                onSetModerator = { target, mod ->
+                                    mainViewModel.ownerSetModerator(target, mod)
+                                },
+                                onCloseOrDeleteRoom = { roomId, perm ->
+                                    roomViewModel.deleteOrCloseRoom(roomId, perm)
+                                },
+                                onPublishAnnouncement = { t, b ->
+                                    mainViewModel.ownerPublishAnnouncement(t, b)
+                                },
+                                onUpdateAppConfig = { fee, oRew, uRew, maint ->
+                                    mainViewModel.ownerUpdateConfig(fee, oRew, uRew, maint)
+                                },
                                 onOpenSupport = { subPage = SubPage.SUPPORT },
                                 onBack = { subPage = SubPage.NONE }
                             )
-                            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                            )
                         }
                         return
                     }
+
                     SubPage.NONE -> Unit
                 }
 
-                // Priority 3: Main Adaptive Navigation Shell (Bottom Bar on Compact, Rail on Tablets/Expanded)
+                // Priority 3: Main Adaptive Navigation Shell
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useRail = maxWidth >= 600.dp
+
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
@@ -328,7 +411,12 @@ private fun AuthenticatedShell(
                                         NavigationBarItem(
                                             selected = currentTab == tab,
                                             onClick = { currentTab = tab },
-                                            icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
+                                            icon = {
+                                                Icon(
+                                                    tab.icon,
+                                                    contentDescription = stringResource(tab.labelRes)
+                                                )
+                                            },
                                             label = { Text(stringResource(tab.labelRes)) },
                                             modifier = Modifier.testTag("nav_tab_${tab.route}")
                                         )
@@ -345,24 +433,35 @@ private fun AuthenticatedShell(
                             if (useRail) {
                                 NavigationRail {
                                     Spacer(Modifier.height(12.dp))
+
                                     MainTab.entries.forEach { tab ->
                                         NavigationRailItem(
                                             selected = currentTab == tab,
                                             onClick = { currentTab = tab },
-                                            icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
+                                            icon = {
+                                                Icon(
+                                                    tab.icon,
+                                                    contentDescription = stringResource(tab.labelRes)
+                                                )
+                                            },
                                             label = { Text(stringResource(tab.labelRes)) },
                                             modifier = Modifier.testTag("rail_tab_${tab.route}")
                                         )
                                     }
                                 }
                             }
+
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
-                                Box(modifier = Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(max = 760.dp)
+                                        .fillMaxSize()
+                                ) {
                                     when (currentTab) {
                                         MainTab.HOME -> HomeScreen(
                                             account = account,
@@ -384,6 +483,7 @@ private fun AuthenticatedShell(
                                             onNavigateToNotifications = { subPage = SubPage.NOTIFICATIONS },
                                             onNavigateToOwnerPanel = { subPage = SubPage.OWNER_PANEL }
                                         )
+
                                         MainTab.ROOMS -> RoomsListScreen(
                                             account = account,
                                             roomsState = roomsState,
@@ -393,9 +493,12 @@ private fun AuthenticatedShell(
                                                 roomViewModel.enterRoom(room.id, account, false) {}
                                             },
                                             onCreateRoom = { name, desc, coverKey, coverUrl ->
-                                                roomViewModel.createRoom(name, desc, coverKey, coverUrl, account, false) {}
+                                                roomViewModel.createRoom(
+                                                    name, desc, coverKey, coverUrl, account, false
+                                                ) {}
                                             }
                                         )
+
                                         MainTab.FRIENDS -> FriendsScreen(
                                             currentUserId = currentUserId,
                                             friends = friends,
@@ -403,6 +506,7 @@ private fun AuthenticatedShell(
                                             onAddFriend = { mainViewModel.addFriend(it) },
                                             onRemoveFriend = { mainViewModel.removeFriend(it) }
                                         )
+
                                         MainTab.WALLET -> WalletRewardsStoreScreen(
                                             account = account,
                                             transactions = transactions,
@@ -413,6 +517,7 @@ private fun AuthenticatedShell(
                                             onClaimDailyReward = { mainViewModel.claimDailyReward() },
                                             onNavigateToRooms = { currentTab = MainTab.ROOMS }
                                         )
+
                                         MainTab.PROFILE -> ProfileAndSettingsScreen(
                                             account = account,
                                             receivedGifts = receivedGifts,
@@ -422,7 +527,9 @@ private fun AuthenticatedShell(
                                             darkThemeEnabled = darkThemeEnabled,
                                             isBusy = isMainBusy,
                                             onUpdateProfile = { name, uname, bio, aKey, aUrl, bgKey, bgUrl ->
-                                                mainViewModel.updateProfile(name, uname, bio, aKey, aUrl, bgKey, bgUrl)
+                                                mainViewModel.updateProfile(
+                                                    name, uname, bio, aKey, aUrl, bgKey, bgUrl
+                                                )
                                             },
                                             onUpdateNotificationSettings = { m, g, r, s, a ->
                                                 mainViewModel.updateNotificationSettings(m, g, r, s, a)
