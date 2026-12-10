@@ -1,17 +1,22 @@
-{
-  "firestore": [
-    {
-      "database": "ai-studio-android-ashrafch-9fdc8ef3-fb18-480c-b343-d5c96a52fd0c",
-      "rules": "firestore.rules"
-    }
-  ],
-  "emulators": {
-    "firestore": {
-      "host": "127.0.0.1",
-      "port": 8085
-    },
-    "ui": {
-      "enabled": false
-    }
-  }
-}
+
+<resources>
+    <string name="app_name">Ashraf Chat</string>
+    <string name="brand_title_en">ASHRAF CHAT</string>
+    <string name="brand_title_ar">أشرف شات</string>
+    <string name="brand_tagline">دردشة صوتية واجتماعية فاخرة</string>
+
+    <string name="sign_in_google">تسجيل الدخول عبر Google</string>
+    <string name="sign_out">تسجيل الخروج</string>
+
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_rooms">الغرف</string>
+    <string name="nav_friends">الأصدقاء</string>
+    <string name="nav_wallet">المحفظة</string>
+    <string name="nav_profile">حسابي</string>
+
+    <string name="error_network_offline">تعذر الاتصال بالخادم، يرجى التحقق من الإنترنت</string>
+    <string name="error_banned_title">تم حظر هذا الحساب</string>
+    <string name="error_banned_body">هذا الحساب محظور إدارياً ولا يمكنه الدخول إلى غرف ASHRAF CHAT.</string>
+
+    <string name="firestore_database_id">ai-studio-android-ashrafch-9fdc8ef3-fb18-480c-b343-d5c96a52fd0c</string>
+</resources>
