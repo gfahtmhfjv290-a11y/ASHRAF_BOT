@@ -10,6 +10,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -168,12 +169,26 @@ class AshrafRepository(
                         )
                     )
 
-                    batch.update(
+                    // إصلاح: ينشئ public_profiles إذا كان غير موجود،
+                    // ويحدّثه دون حذف الحقول الأخرى إذا كان موجوداً.
+                    batch.set(
                         publicRef,
                         mapOf(
+                            "userId" to uid,
+                            "displayName" to account.displayName,
+                            "username" to account.username,
+                            "bio" to account.bio,
+                            "avatarKey" to account.avatarKey,
+                            "avatarUrl" to account.avatarUrl,
+                            "profileBgKey" to account.profileBgKey,
+                            "profileBgUrl" to account.profileBgUrl,
+                            "role" to account.role,
                             "online" to true,
+                            "banned" to account.banned,
+                            "discoverable" to true,
                             "updatedAt" to FieldValue.serverTimestamp()
-                        )
+                        ),
+                        SetOptions.merge()
                     )
 
                     if (isVerifiedOwner) {
@@ -1314,3 +1329,4 @@ class AshrafRepository(
         }
     }
 }
+
