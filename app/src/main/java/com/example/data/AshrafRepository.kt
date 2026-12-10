@@ -910,3 +910,87 @@ class AshrafRepository(
         }
     }
 }
+private enum class OperationType {
+    GET,
+    LIST,
+    WRITE,
+    UPDATE,
+    CREATE,
+    DELETE
+}
+
+private fun handleFirestoreError(
+    error: Throwable,
+    operation: OperationType,
+    path: String
+) {
+    val firestoreError = generateSequence(error) { it.cause }
+        .filterIsInstance<FirebaseFirestoreException>()
+        .firstOrNull()
+
+    val code = firestoreError?.code?.name ?: "UNKNOWN"
+    val details = firestoreError?.message
+        ?: error.localizedMessage
+        ?: "لا توجد تفاصيل إضافية"
+
+    android.util.Log.e(
+        "ASHRAF_FIRESTORE",
+        "Operation=$operation | Path=$path | Code=$code | Details=$details",
+        error
+    )
+}
+
+/**
+ * يحوّل أخطاء Firebase إلى رسائل عربية مفهومة.
+ * وتبقى التفاصيل التقنية في سجل التطبيق للتشخيص.
+ */
+fun friendlyArabicError(error: Throwable): String {
+    val firestoreError = generateSequence(error) { it.cause }
+        .filterIsInstance<FirebaseFirestoreException>()
+        .firstOrNull()
+
+    return when (firestoreError?.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+            "تم رفض الوصول إلى قاعدة البيانات. نحتاج مراجعة صلاحيات Firestore."
+
+        FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+            "انتهت جلسة تسجيل الدخول. سجّل الدخول مجدداً."
+
+        FirebaseFirestoreException.Code.UNAVAILABLE ->
+            "خدمة Firebase غير متاحة حالياً. تحقق من الإنترنت وحاول مجدداً."
+
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "انتهت مهلة الاتصال بالخادم. حاول مرة أخرى."
+
+        FirebaseFirestoreException.Code.NOT_FOUND ->
+            "لم يتم العثور على البيانات المطلوبة."
+
+        FirebaseFirestoreException.Code.ALREADY_EXISTS ->
+            "هذه البيانات موجودة مسبقاً."
+
+        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
+            "تم تجاوز الحد المسموح للخدمة. حاول لاحقاً."
+
+        FirebaseFirestoreException.Code.FAILED_PRECONDITION ->
+            "تعذر تنفيذ العملية بسبب إعداد أو شرط غير مكتمل."
+
+        FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
+            "البيانات المرسلة غير صحيحة."
+
+        else -> when {
+            error is java.net.UnknownHostException ->
+                "تعذر الوصول إلى الخادم. تحقق من اتصال الإنترنت."
+
+            error is java.net.SocketTimeoutException ->
+                "انتهت مهلة الاتصال. حاول مرة أخرى."
+
+            error is java.io.IOException ->
+                "حدث خطأ في الاتصال بالإنترنت."
+
+            else ->
+                error.localizedMessage
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "حدث خطأ غير معروف. حاول مرة أخرى."
+        }
+    }
+}
