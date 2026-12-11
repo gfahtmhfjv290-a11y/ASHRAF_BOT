@@ -29,11 +29,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.audio.RoomMusicState
 import com.example.data.AshrafRepository
 import com.example.data.RoomRepository
 import com.example.data.authStateFlow
 import com.example.data.signOutSession
 import com.example.model.UiState
+import com.example.model.UserRole
 import com.example.ui.screens.*
 import com.example.ui.theme.AshrafChatTheme
 import com.example.ui.theme.GoldRoyal
@@ -145,6 +147,7 @@ private fun AuthenticatedShell(
     val roomMessages by roomViewModel.roomMessages.collectAsStateWithLifecycle()
     val roomMembers by roomViewModel.roomMembers.collectAsStateWithLifecycle()
     val micSeats by roomViewModel.micSeats.collectAsStateWithLifecycle()
+    val musicState by roomViewModel.musicState.collectAsStateWithLifecycle()
     val recentGiftBanner by roomViewModel.recentGiftBanner.collectAsStateWithLifecycle()
     val connectedVoicePeers by roomViewModel.voiceManager.connectedPeersCount.collectAsStateWithLifecycle()
     val roomMessage by roomViewModel.roomEventMessage.collectAsStateWithLifecycle()
@@ -272,6 +275,11 @@ private fun AuthenticatedShell(
                 // Priority 1: Active Chat Room full screen
                 val joinedRoom = activeRoom
                 if (joinedRoom != null) {
+                    val canBroadcastMusic =
+                        account.parsedRole == UserRole.OWNER ||
+                        joinedRoom.creatorId == account.userId ||
+                        account.userId in joinedRoom.moderatorIds
+
                     Box(modifier = Modifier.fillMaxSize()) {
                         ChatRoomScreen(
                             room = joinedRoom,
@@ -281,6 +289,7 @@ private fun AuthenticatedShell(
                             micSeats = micSeats,
                             recentGiftBanner = recentGiftBanner,
                             connectedVoicePeers = connectedVoicePeers,
+                            musicState = musicState,
                             onDismissGiftBanner = { roomViewModel.dismissGiftBanner() },
                             onLeaveRoom = { roomViewModel.exitActiveRoom() },
                             onSendMessage = { text -> roomViewModel.sendMessage(account, text) },
@@ -302,6 +311,42 @@ private fun AuthenticatedShell(
                             },
                             onDeleteOrCloseRoom = { deletePerm ->
                                 roomViewModel.deleteOrCloseRoom(joinedRoom.id, deletePerm)
+                            },
+                            onUpdateRoomAnnouncement = { announcement ->
+                                roomViewModel.updateRoomAnnouncement(
+                                    joinedRoom.id,
+                                    announcement,
+                                    account.displayName
+                                )
+                            },
+                            onPlayPresetMusic = { preset ->
+                                roomViewModel.playPresetMusic(
+                                    preset,
+                                    account,
+                                    canBroadcastMusic
+                                )
+                            },
+                            onPlayLocalMusicFile = { uri ->
+                                roomViewModel.playLocalMusicFile(
+                                    uri,
+                                    account,
+                                    canBroadcastMusic
+                                )
+                            },
+                            onToggleMusicPlayback = {
+                                roomViewModel.toggleMusicPlayback(
+                                    account,
+                                    canBroadcastMusic
+                                )
+                            },
+                            onStopMusic = {
+                                roomViewModel.stopMusic(
+                                    account,
+                                    canBroadcastMusic
+                                )
+                            },
+                            onSetMusicVolume = { volume ->
+                                roomViewModel.setMusicVolume(volume)
                             }
                         )
 
