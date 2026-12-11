@@ -127,7 +127,7 @@ class RoomRepository(
                 .map { snap ->
                     val byIndex = snap.toObjects(MicSeat::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .associateBy { it.seatIndex }
-                    (0..7).map { idx ->
+                    (0..3).map { idx ->
                         byIndex[idx] ?: MicSeat(id = idx.toString(), roomId = roomId, seatIndex = idx)
                     }
                 }
@@ -237,9 +237,9 @@ class RoomRepository(
                 tx.set(roomRef, roomData)
             }.await()
 
-            // Initialize 8 voice mic seats after room commit
+            // Initialize 4 voice mic seats after room commit
             val seatBatch = db.batch()
-            for (idx in 0..7) {
+            for (idx in 0..3) {
                 val seatRef = roomRef.collection("mic_seats").document(idx.toString())
                 seatBatch.set(
                     seatRef,
@@ -558,44 +558,69 @@ class RoomRepository(
         } catch (e: Exception) {
             return Result.failure(e)
         }
-        val seatRef = db.collection("rooms").document(roomId).collection("mic_seats").document(seatIndex.toString())
+        if (seatIndex !in 0..3) {
+            return Result.failure(IllegalArgumentException("رقم المايك غير صالح"))
+        }
+        val roomRef = db.collection("rooms").document(roomId)
+        val seatRef = roomRef.collection("mic_seats").document(seatIndex.toString())
+        val isOwner = account.parsedRole == UserRole.OWNER
         return try {
-            val allSeats = db.collection("rooms").document(roomId).collection("mic_seats")
-                .whereEqualTo("roomId", roomId).get().await()
-            val batch = db.batch()
-            // Leave any previously occupied seat by this user
-            allSeats.documents.forEach { doc ->
-                val s = doc.toObject(MicSeat::class.java)
-                if (s != null && s.occupantUid == uid && s.seatIndex != seatIndex) {
-                    batch.update(
-                        doc.reference,
-                        mapOf(
-                            "occupantUid" to "",
-                            "occupantName" to "",
-                            "micMuted" to false,
-                            "adminMuted" to false,
-                            "speaking" to false,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
+            db.runTransaction { tx ->
+                val room = tx.get(roomRef).toObject(ChatRoom::class.java)
+                    ?: throw IllegalStateException("الغرفة غير موجودة")
+                val isMod = isOwner || room.creatorId == uid || uid in room.moderatorIds
+                if (!isMod && room.micsLocked) {
+                    throw IllegalStateException("المايكات مقفلة مؤقتاً من قبل المشرف")
                 }
-            }
-            batch.set(
-                seatRef,
-                mapOf(
-                    "roomId" to roomId,
-                    "seatIndex" to seatIndex,
-                    "occupantUid" to uid,
-                    "occupantName" to account.displayName.ifBlank { "عضو" }.take(50),
-                    "occupantAvatarKey" to account.avatarKey,
-                    "micMuted" to false,
-                    "adminMuted" to false,
-                    "speaking" to true,
-                    "locked" to false,
-                    "updatedAt" to FieldValue.serverTimestamp()
+
+                val targetSnap = tx.get(seatRef)
+                val targetSeat = targetSnap.toObject(MicSeat::class.java)
+                if (targetSeat != null) {
+                    if (targetSeat.locked && !isMod) {
+                        throw IllegalStateException("هذا المايك مقفل من قبل المشرف")
+                    }
+                    if (targetSeat.occupantUid.isNotBlank() && targetSeat.occupantUid != uid) {
+                        throw IllegalStateException("هذا المايك مشغول حالياً، اختر مقعداً فارغاً")
+                    }
+                }
+
+                // Read and vacate any other mic seat (0..3) currently occupied by this user
+                val otherSnaps = (0..3).filter { it != seatIndex }.map { idx ->
+                    roomRef.collection("mic_seats").document(idx.toString()).let { ref -> ref to tx.get(ref) }
+                }
+                otherSnaps.forEach { (otherRef, otherSnap) ->
+                    val s = otherSnap.toObject(MicSeat::class.java)
+                    if (s != null && s.occupantUid == uid) {
+                        tx.update(
+                            otherRef,
+                            mapOf(
+                                "occupantUid" to "",
+                                "occupantName" to "",
+                                "micMuted" to false,
+                                "adminMuted" to false,
+                                "speaking" to false,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                }
+
+                tx.set(
+                    seatRef,
+                    mapOf(
+                        "roomId" to roomId,
+                        "seatIndex" to seatIndex,
+                        "occupantUid" to uid,
+                        "occupantName" to account.displayName.ifBlank { "عضو" }.take(50),
+                        "occupantAvatarKey" to account.avatarKey,
+                        "micMuted" to false,
+                        "adminMuted" to false,
+                        "speaking" to true,
+                        "locked" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            )
-            batch.commit().await()
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -720,6 +745,55 @@ class RoomRepository(
                     "coverKey" to coverKey,
                     "micsLocked" to micsLocked,
                     "locked" to locked,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, roomRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateRoomAnnouncement(
+        roomId: String,
+        announcement: String,
+        authorName: String
+    ): Result<Unit> {
+        val roomRef = db.collection("rooms").document(roomId)
+        val cleanAnnouncement = announcement.trim().take(500)
+        return try {
+            roomRef.update(
+                mapOf(
+                    "roomAnnouncement" to cleanAnnouncement,
+                    "roomAnnouncementAuthor" to if (cleanAnnouncement.isBlank()) "" else authorName.ifBlank { "صاحب الغرفة" }.take(50),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, roomRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateRoomMusicState(
+        roomId: String,
+        title: String,
+        playing: Boolean,
+        starterName: String
+    ): Result<Unit> {
+        val roomRef = db.collection("rooms").document(roomId)
+        return try {
+            roomRef.update(
+                mapOf(
+                    "musicTitle" to title.trim().take(120),
+                    "musicPlaying" to playing,
+                    "musicStarterName" to if (title.isBlank()) "" else starterName.ifBlank { "عضو" }.take(50),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
@@ -103,6 +104,20 @@ fun SplashScreen(onFinished: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                color = GoldRoyal.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.6f))
+            ) {
+                Text(
+                    text = "الإصدار ${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = GoldBright,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                )
+            }
         }
     }
 }
@@ -170,7 +185,7 @@ fun AuthScreen(
                 color = GoldBright
             )
             Text(
-                text = "أشرف شات • مجالس الصوت والدردشة",
+                text = "أشرف شات • مجالس الصوت والدردشة • v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )

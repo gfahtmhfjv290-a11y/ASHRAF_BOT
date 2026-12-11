@@ -410,6 +410,33 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
       updatedAt: new Date(Date.now() - 50),
     })
   );
+
+  // Alice (room creator) CAN publish room announcement and room music state
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc("room_paid").update({
+      roomAnnouncement: "أهلاً بالجميع في الغرفة، يرجى الالتزام بالهدوء.",
+      roomAnnouncementAuthor: "Alice",
+      musicTitle: "أوتار بغداد الهادئة",
+      musicPlaying: true,
+      musicStarterName: "Alice",
+      updatedAt: new Date(Date.now() - 40),
+    })
+  );
+
+  // Regular member (Charlie) CANNOT overwrite room announcement or room music state
+  await assertFails(
+    charlieDb.collection("rooms").doc("room_paid").update({
+      roomAnnouncement: "إعلان مخترق",
+      updatedAt: new Date(Date.now() - 30),
+    })
+  );
+  await assertFails(
+    charlieDb.collection("rooms").doc("room_paid").update({
+      musicTitle: "مسار مزيف",
+      musicPlaying: true,
+      updatedAt: new Date(Date.now() - 20),
+    })
+  );
 });
 
 test("Atomic gift transfer validates exact catalog prices and prevents unauthorized balance changes", async () => {
@@ -666,3 +693,68 @@ test("Client query alignment: filtered queries succeed, unfiltered scraping quer
   await assertSucceeds(aliceDb.collection("support_tickets").where("userId", "==", ALICE_UID).get());
   await assertFails(aliceDb.collection("support_tickets").get());
 });
+
+test("Persistent Base64 profile avatar/background URLs within size caps succeed and oversized payloads fail", async () => {
+  const now = new Date(Date.now() - 2000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice",
+      username: "alice",
+      role: "USER",
+      banned: false,
+      online: true,
+      gems: 0,
+      totalGemsEarned: 0,
+      totalGemsSpent: 0,
+      lastClaimDayIndex: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("public_profiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      username: "alice",
+      role: "USER",
+      online: true,
+      banned: false,
+      discoverable: true,
+      giftsReceivedCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  const validAvatarDataUri = "data:image/jpeg;base64," + "A".repeat(40000);
+  const validBgDataUri = "data:image/jpeg;base64," + "B".repeat(90000);
+  const updTime = new Date(Date.now() - 500);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      avatarUrl: validAvatarDataUri,
+      profileBgUrl: validBgDataUri,
+      updatedAt: updTime,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("public_profiles").doc(ALICE_UID).update({
+      avatarUrl: validAvatarDataUri,
+      profileBgUrl: validBgDataUri,
+      updatedAt: updTime,
+    })
+  );
+
+  // Oversized avatarUrl (> 120000) must fail
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      avatarUrl: "data:image/jpeg;base64," + "A".repeat(130000),
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+

@@ -11,6 +11,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ProfileImageStorage
 import com.example.model.AvatarPreset
 import com.example.model.RoomCoverPreset
 import com.example.model.UserRole
@@ -49,14 +55,14 @@ fun formatGems(amount: Long): String =
 
 fun formatBaghdadTime(timestamp: Timestamp?): String {
     if (timestamp == null) return "الآن"
-    val sdf = SimpleDateFormat("hh:mm a", Locale("ar"))
+    val sdf = SimpleDateFormat("hh:mm a", Locale.forLanguageTag("ar"))
     sdf.timeZone = TimeZone.getTimeZone("Asia/Baghdad")
     return sdf.format(timestamp.toDate())
 }
 
 fun formatBaghdadDateTime(timestamp: Timestamp?): String {
     if (timestamp == null) return "الآن"
-    val sdf = SimpleDateFormat("dd/MM hh:mm a", Locale("ar"))
+    val sdf = SimpleDateFormat("dd/MM hh:mm a", Locale.forLanguageTag("ar"))
     sdf.timeZone = TimeZone.getTimeZone("Asia/Baghdad")
     return sdf.format(timestamp.toDate())
 }
@@ -95,12 +101,16 @@ fun AvatarView(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (avatarUrl.isNotBlank()) {
+            val context = LocalContext.current
+            val imageModel = remember(avatarUrl) { ProfileImageStorage.resolveCoilModel(context, avatarUrl) }
+            var loadFailed by remember(avatarUrl) { mutableStateOf(false) }
+            if (imageModel != null && !loadFailed) {
                 AsyncImage(
-                    model = avatarUrl,
+                    model = imageModel,
                     contentDescription = "صورة المستخدم",
                     modifier = Modifier.fillMaxSize().clip(CircleShape),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
+                    onError = { loadFailed = true }
                 )
             } else {
                 Text(
@@ -217,13 +227,18 @@ fun ProfileBackdropBanner(
     bgUrl: String = "",
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val bgModel = remember(bgUrl) { ProfileImageStorage.resolveCoilModel(context, bgUrl) }
+    var bgLoadFailed by remember(bgUrl) { mutableStateOf(false) }
+
     Box(modifier = modifier.background(NavyMidnight)) {
-        if (bgUrl.isNotBlank()) {
+        if (bgModel != null && !bgLoadFailed) {
             AsyncImage(
-                model = bgUrl,
+                model = bgModel,
                 contentDescription = "خلفية الملف الشخصي",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
+                onError = { bgLoadFailed = true }
             )
         } else {
             when (com.example.model.ProfileBgPreset.fromKey(bgKey)) {

@@ -91,9 +91,9 @@ service cloud.firestore {
              data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
              (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
              (!('avatarKey' in data) || (data.avatarKey is string && data.avatarKey.size() <= 40)) &&
-             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 600)) &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 120000)) &&
              (!('profileBgKey' in data) || (data.profileBgKey is string && data.profileBgKey.size() <= 40)) &&
-             (!('profileBgUrl' in data) || (data.profileBgUrl is string && data.profileBgUrl.size() <= 600)) &&
+             (!('profileBgUrl' in data) || (data.profileBgUrl is string && data.profileBgUrl.size() <= 180000)) &&
              (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
              data.role in ['OWNER', 'MODERATOR', 'USER'] &&
              data.banned is bool &&
@@ -118,9 +118,9 @@ service cloud.firestore {
              data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
              (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
              (!('avatarKey' in data) || (data.avatarKey is string && data.avatarKey.size() <= 40)) &&
-             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 600)) &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 120000)) &&
              (!('profileBgKey' in data) || (data.profileBgKey is string && data.profileBgKey.size() <= 40)) &&
-             (!('profileBgUrl' in data) || (data.profileBgUrl is string && data.profileBgUrl.size() <= 600)) &&
+             (!('profileBgUrl' in data) || (data.profileBgUrl is string && data.profileBgUrl.size() <= 180000)) &&
              data.role in ['OWNER', 'MODERATOR', 'USER'] &&
              data.online is bool &&
              data.banned is bool &&
@@ -189,6 +189,11 @@ service cloud.firestore {
              (data.mutedUserIds.size() == 0 || data.mutedUserIds[0] is string) &&
              (!('pinnedMessageText' in data) || (data.pinnedMessageText is string && data.pinnedMessageText.size() <= 500)) &&
              (!('pinnedMessageSender' in data) || (data.pinnedMessageSender is string && data.pinnedMessageSender.size() <= 50)) &&
+             (!('roomAnnouncement' in data) || (data.roomAnnouncement is string && data.roomAnnouncement.size() <= 500)) &&
+             (!('roomAnnouncementAuthor' in data) || (data.roomAnnouncementAuthor is string && data.roomAnnouncementAuthor.size() <= 50)) &&
+             (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 120)) &&
+             (!('musicPlaying' in data) || data.musicPlaying is bool) &&
+             (!('musicStarterName' in data) || (data.musicStarterName is string && data.musicStarterName.size() <= 50)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -443,7 +448,7 @@ service cloud.firestore {
                        isCallerNotBanned() &&
                        incoming().creatorId == request.auth.uid &&
                        incoming().keys().hasAll(['name', 'description', 'coverKey', 'creatorId', 'creatorName', 'active', 'locked', 'micsLocked', 'memberCount', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'description', 'coverKey', 'coverUrl', 'creatorId', 'creatorName', 'active', 'locked', 'micsLocked', 'memberCount', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'pinnedMessageText', 'pinnedMessageSender', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'description', 'coverKey', 'coverUrl', 'creatorId', 'creatorName', 'active', 'locked', 'micsLocked', 'memberCount', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'pinnedMessageText', 'pinnedMessageSender', 'roomAnnouncement', 'roomAnnouncementAuthor', 'musicTitle', 'musicPlaying', 'musicStarterName', 'createdAt', 'updatedAt']) &&
                        isValidRoom(incoming()) &&
                        (isOwner() ||
                          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -457,7 +462,7 @@ service cloud.firestore {
                          isOwner() ||
                          ((request.auth.uid == existing().creatorId || request.auth.uid in existing().moderatorIds) &&
                            ownerUidNotInRoomPenalties(incoming()) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverKey', 'coverUrl', 'active', 'locked', 'micsLocked', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'pinnedMessageText', 'pinnedMessageSender', 'memberCount', 'updatedAt'])) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverKey', 'coverUrl', 'active', 'locked', 'micsLocked', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'pinnedMessageText', 'pinnedMessageSender', 'roomAnnouncement', 'roomAnnouncementAuthor', 'musicTitle', 'musicPlaying', 'musicStarterName', 'memberCount', 'updatedAt'])) ||
                          (isCallerNotBanned() &&
                            !(request.auth.uid in existing().bannedUserIds) &&
                            (incoming().memberCount == existing().memberCount + 1 || (existing().memberCount > 0 && incoming().memberCount == existing().memberCount - 1)) &&

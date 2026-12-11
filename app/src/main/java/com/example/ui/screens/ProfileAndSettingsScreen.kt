@@ -1,12 +1,14 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.ProfileImageStorage
 import com.example.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileAndSettingsScreen(
@@ -79,9 +83,52 @@ fun ProfileAndSettingsScreen(
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         )
     }
+    var micPermissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var persistedFilesCount by remember {
+        mutableIntStateOf(
+            runCatching { context.contentResolver.persistedUriPermissions.size }.getOrDefault(0)
+        )
+    }
+
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted -> notifPermissionGranted = granted }
+    )
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted -> micPermissionGranted = granted }
+    )
+    val folderPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+        onResult = { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                persistedFilesCount = runCatching { context.contentResolver.persistedUriPermissions.size }.getOrDefault(1)
+            }
+        }
+    )
+    val audioDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                persistedFilesCount = runCatching { context.contentResolver.persistedUriPermissions.size }.getOrDefault(1)
+            }
+        }
     )
 
     val badges = remember(account, receivedGifts, friendsCount) {
@@ -457,6 +504,90 @@ fun ProfileAndSettingsScreen(
             }
         }
 
+        // 4.5 File Access & System Permissions Card (Play Policy Compliant SAF + Photo Picker)
+        item {
+            LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("file_permissions_card")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.FolderShared, contentDescription = null, tint = GoldBright)
+                        Text("أذونات السماح للملفات والصوت", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                    }
+                    Surface(
+                        color = if (persistedFilesCount > 0) EmeraldOnline.copy(alpha = 0.18f) else GoldSoft,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, if (persistedFilesCount > 0) EmeraldOnline else GoldRoyal.copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            text = if (persistedFilesCount > 0) "مصرّح ($persistedFilesCount)" else "SAF آمن",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (persistedFilesCount > 0) EmeraldOnline else GoldBright,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "امنح التطبيق إذن الوصول لمجلداتك أو ملفات الموسيقى لتشغيلها داخل الغرف واختيار خلفياتك بأمان تام.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SilverMuted
+                )
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { folderPermissionLauncher.launch(null) },
+                        modifier = Modifier.weight(1f).testTag("grant_files_permission_button"),
+                        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Filled.CreateNewFolder, contentDescription = null, tint = GoldBright, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("إذن المجلدات", color = GoldBright, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { audioDocumentLauncher.launch(arrayOf("audio/*")) },
+                        modifier = Modifier.weight(1f).testTag("grant_audio_file_button"),
+                        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Filled.AudioFile, contentDescription = null, tint = GoldBright, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("ملف موسيقى", color = GoldBright, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.Mic, contentDescription = null, tint = if (micPermissionGranted) EmeraldOnline else AmberWarn, modifier = Modifier.size(18.dp))
+                        Text("إذن الميكروفون للصوت المباشر", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (micPermissionGranted) {
+                        Text("مفعّل ✓", style = MaterialTheme.typography.labelMedium, color = EmeraldOnline)
+                    } else {
+                        TextButton(
+                            onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                            modifier = Modifier.testTag("grant_mic_permission_button")
+                        ) {
+                            Text("سماح", color = GoldBright, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         // 5. Firebase Cloud Messaging & Notification Preferences
         item {
             LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("notification_settings_card")) {
@@ -548,7 +679,7 @@ fun ProfileAndSettingsScreen(
             }
         }
 
-        // 6. Sign Out
+        // 6. Sign Out & Version 4.1 Card
         item {
             OutlinedButton(
                 onClick = onSignOut,
@@ -562,6 +693,33 @@ fun ProfileAndSettingsScreen(
                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.sign_out), fontWeight = FontWeight.Bold)
+            }
+        }
+
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth().testTag("app_version_footer_card"),
+                color = NavyDeep.copy(alpha = 0.75f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "ASHRAF CHAT • الإصدار ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GoldBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "غرف بـ 4 مايكات • موسيقى الغرف • إعلانات صاحب الغرفة • أذونات الملفات الآمنة",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SilverMuted
+                    )
+                }
             }
         }
     }
@@ -770,6 +928,8 @@ private fun EditProfileDialog(
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, String, String, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var displayName by remember { mutableStateOf(account.displayName) }
     var username by remember { mutableStateOf(account.username) }
     var bio by remember { mutableStateOf(account.bio) }
@@ -777,14 +937,38 @@ private fun EditProfileDialog(
     var avatarUrl by remember { mutableStateOf(account.avatarUrl) }
     var profileBgKey by remember { mutableStateOf(account.profileBgKey) }
     var profileBgUrl by remember { mutableStateOf(account.profileBgUrl) }
+    var isEncodingMedia by remember { mutableStateOf(false) }
+    var mediaError by remember { mutableStateOf<String?>(null) }
 
     val avatarPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri -> if (uri != null) avatarUrl = uri.toString() }
+        onResult = { uri ->
+            if (uri != null) {
+                isEncodingMedia = true
+                mediaError = null
+                scope.launch {
+                    ProfileImageStorage.encodePickedImageForProfile(context, uri, isAvatar = true)
+                        .onSuccess { encoded -> avatarUrl = encoded }
+                        .onFailure { mediaError = "تعذر معالجة الصورة المختارة" }
+                    isEncodingMedia = false
+                }
+            }
+        }
     )
     val bgPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri -> if (uri != null) profileBgUrl = uri.toString() }
+        onResult = { uri ->
+            if (uri != null) {
+                isEncodingMedia = true
+                mediaError = null
+                scope.launch {
+                    ProfileImageStorage.encodePickedImageForProfile(context, uri, isAvatar = false)
+                        .onSuccess { encoded -> profileBgUrl = encoded }
+                        .onFailure { mediaError = "تعذر معالجة الخلفية المختارة" }
+                    isEncodingMedia = false
+                }
+            }
+        }
     )
 
     AlertDialog(
@@ -822,6 +1006,13 @@ private fun EditProfileDialog(
                             color = GoldBright
                         )
                     }
+                }
+
+                if (isEncodingMedia) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = GoldBright)
+                }
+                mediaError?.let { err ->
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = RubyAlert)
                 }
 
                 OutlinedTextField(
@@ -863,11 +1054,12 @@ private fun EditProfileDialog(
                     onClick = {
                         bgPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
+                    enabled = !isEncodingMedia,
                     modifier = Modifier.fillMaxWidth().testTag("pick_profile_bg_button")
                 ) {
                     Icon(Icons.Filled.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (profileBgUrl.isBlank()) "اختيار خلفية مخصصة من المعرض" else "تم اختيار خلفية مخصصة ✓")
+                    Text(if (profileBgUrl.isBlank()) "اختيار خلفية مخصصة من المعرض" else "تم حفظ الخلفية المختارة ✓")
                 }
 
                 Text("الصورة الشخصية:", style = MaterialTheme.typography.labelLarge, color = GoldRoyal)
@@ -887,18 +1079,19 @@ private fun EditProfileDialog(
                     onClick = {
                         avatarPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    enabled = !isEncodingMedia,
+                    modifier = Modifier.fillMaxWidth().testTag("pick_avatar_photo_button")
                 ) {
                     Icon(Icons.Filled.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (avatarUrl.isBlank()) "اختيار صورة شخصية من المعرض" else "تم اختيار صورة شخصية ✓")
+                    Text(if (avatarUrl.isBlank()) "اختيار صورة شخصية من المعرض" else "تم تثبيت الصورة الشخصية ✓")
                 }
             }
         },
         confirmButton = {
             GoldPrimaryButton(
                 text = "حفظ",
-                loading = isBusy,
+                loading = isBusy || isEncodingMedia,
                 testTag = "save_profile_button",
                 onClick = { onSave(displayName, username, bio, avatarKey, avatarUrl, profileBgKey, profileBgUrl) }
             )

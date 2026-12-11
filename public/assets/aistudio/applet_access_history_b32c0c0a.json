@@ -1,0 +1,15 @@
+{
+  "applets": [{
+    "lastAccessTime": "2026-12-11T06:15:47.455271Z",
+    "firstAccessTime": "2026-12-09T05:03:46.192852Z",
+    "source": {
+      "sourceType": "SPANNER",
+      "spanner": {
+        "id": "9fdc8ef3-fb18-480c-b343-d5c96a52fd0c"
+      }
+    },
+    "name": "Ashraf Chat",
+    "description": "تطبيق دردشة اجتماعية صوتية ونصية متكامل باللغة العربية مع غرف عامة، مقاعد صوتية، جواهر وهدايا، ولوحة تحكم المالك.",
+    "runtimeType": 2
+  }]
+}

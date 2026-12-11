@@ -1,9 +1,15 @@
 package com.example.viewmodel
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.RoomMusicManager
+import com.example.audio.RoomMusicState
 import com.example.data.RoomRepository
 import com.example.data.friendlyArabicError
 import com.example.model.*
@@ -39,6 +45,11 @@ class RoomViewModel(
     private var initialMessagesLoadedForRoom: String? = null
     private val seenMessageIds = mutableSetOf<String>()
 
+    private var listenerMutedMusic = false
+
+    val musicManager = RoomMusicManager(appContext)
+    val musicState: StateFlow<RoomMusicState> = musicManager.state
+
     val voiceManager = WebRtcVoiceManager(
         context = appContext,
         scope = viewModelScope,
@@ -66,6 +77,18 @@ class RoomViewModel(
         .flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(null)
             else roomRepository.observeRoom(id)
+                .onEach { room ->
+                    if (room != null && !listenerMutedMusic && !musicManager.state.value.isCustomFile) {
+                        val matchingPreset = RoomMusicPreset.entries.firstOrNull { it.titleAr == room.musicTitle }
+                        if (room.musicPlaying && matchingPreset != null) {
+                            if (musicManager.state.value.activePresetKey != matchingPreset.key || !musicManager.state.value.isPlaying) {
+                                musicManager.playPreset(matchingPreset)
+                            }
+                        } else if (!room.musicPlaying && musicManager.state.value.isPlaying && musicManager.state.value.activePresetKey != null) {
+                            musicManager.stop()
+                        }
+                    }
+                }
                 .catch { error ->
                     val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
                     if (fsError == null && error is CancellationException) throw error
@@ -127,10 +150,11 @@ class RoomViewModel(
             if (id.isNullOrBlank()) flowOf(emptyList())
             else roomRepository.observeMicSeats(id)
                 .onEach { seats ->
-                    val activeSpeakers = seats.filter { it.occupantUid.isNotBlank() }.map { it.occupantUid }.toSet()
-                    voiceManager.syncSpeakers(activeSpeakers)
                     val mySeat = seats.firstOrNull { it.occupantUid == currentUserId }
                     val canTransmit = mySeat != null && !mySeat.micMuted && !mySeat.adminMuted
+                    if (canTransmit && hasMicPermission()) {
+                        voiceManager.startAudioEngine(currentUserId, hasRecordPermission = true)
+                    }
                     voiceManager.setMicTransmitting(canTransmit)
                 }
                 .catch { error ->
@@ -143,6 +167,17 @@ class RoomViewModel(
 
     init {
         viewModelScope.launch {
+            combine(micSeats, roomMembers) { seats, members ->
+                val activeSpeakers = seats.filter { it.occupantUid.isNotBlank() }.map { it.occupantUid }.toSet()
+                val memberIds = members.map { it.userId }.toSet()
+                Triple(activeSpeakers, memberIds, currentUserId in activeSpeakers)
+            }.collect { (speakers, members, amISpeaker) ->
+                if (_activeRoomId.value != null) {
+                    voiceManager.syncRoomPeers(speakers, members, amISpeaker)
+                }
+            }
+        }
+        viewModelScope.launch {
             _activeRoomId.flatMapLatest { id ->
                 if (id.isNullOrBlank()) flowOf(emptyList())
                 else roomRepository.observeIncomingSignals(id, currentUserId)
@@ -154,6 +189,9 @@ class RoomViewModel(
             }
         }
     }
+
+    private fun hasMicPermission(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun clearEventMessage() {
         _roomEventMessage.value = null
@@ -171,10 +209,11 @@ class RoomViewModel(
                     lastShownGiftMsgId = null
                     initialMessagesLoadedForRoom = null
                     seenMessageIds.clear()
+                    listenerMutedMusic = false
                     _recentGiftBanner.value = null
                     _activeRoomId.value = roomId
                     FcmTopicManager.syncRoomTopic(roomId, account.notifyMessages)
-                    voiceManager.startAudioEngine(currentUserId, hasMicPermission)
+                    voiceManager.startAudioEngine(currentUserId, hasMicPermission || hasMicPermission())
                     onEntered()
                 }
                 .onFailure { err ->
@@ -189,6 +228,8 @@ class RoomViewModel(
         viewModelScope.launch {
             FcmTopicManager.syncRoomTopic(id, false)
             voiceManager.release()
+            musicManager.release()
+            listenerMutedMusic = false
             roomRepository.leaveRoom(id)
             _activeRoomId.value = null
             initialMessagesLoadedForRoom = null
@@ -262,11 +303,18 @@ class RoomViewModel(
 
     fun takeMicSeat(seatIndex: Int, account: UserAccount, hasMicPermission: Boolean) {
         val roomId = _activeRoomId.value ?: return
-        voiceManager.startAudioEngine(currentUserId, hasMicPermission)
+        val effectivePermission = hasMicPermission || hasMicPermission()
+        voiceManager.startAudioEngine(currentUserId, effectivePermission)
         viewModelScope.launch {
             roomRepository.takeMicSeat(roomId, seatIndex, account)
                 .onSuccess {
-                    if (hasMicPermission) voiceManager.setMicTransmitting(true)
+                    if (effectivePermission) {
+                        voiceManager.setMicTransmitting(true)
+                        val speakers = (micSeats.value.filter { it.occupantUid.isNotBlank() }.map { it.occupantUid } + currentUserId).toSet()
+                        val members = roomMembers.value.map { it.userId }.toSet()
+                        voiceManager.syncRoomPeers(speakers, members, amISpeaker = true)
+                    }
+                    _roomEventMessage.value = "تم الصعود على المايك #${seatIndex + 1} بنجاح 🎙️"
                 }
                 .onFailure { err ->
                     _roomEventMessage.value = err.message ?: friendlyArabicError(err)
@@ -329,6 +377,80 @@ class RoomViewModel(
         }
     }
 
+    fun updateRoomAnnouncement(roomId: String, announcement: String, authorName: String) {
+        viewModelScope.launch {
+            roomRepository.updateRoomAnnouncement(roomId, announcement, authorName)
+                .onSuccess {
+                    _roomEventMessage.value = if (announcement.isBlank()) {
+                        "تم مسح إعلان الغرفة"
+                    } else {
+                        "تم نشر إعلان الغرفة بنجاح"
+                    }
+                }
+                .onFailure { err -> _roomEventMessage.value = friendlyArabicError(err) }
+        }
+    }
+
+    fun playPresetMusic(preset: RoomMusicPreset, account: UserAccount, canBroadcastToRoom: Boolean) {
+        listenerMutedMusic = false
+        musicManager.playPreset(preset)
+        val roomId = _activeRoomId.value
+        if (roomId != null && canBroadcastToRoom) {
+            viewModelScope.launch {
+                roomRepository.updateRoomMusicState(roomId, preset.titleAr, true, account.displayName)
+            }
+        }
+        _roomEventMessage.value = "تم تشغيل: ${preset.titleAr}"
+    }
+
+    fun playLocalMusicFile(uri: Uri, account: UserAccount, canBroadcastToRoom: Boolean) {
+        listenerMutedMusic = false
+        val trackTitle = musicManager.resolveAudioDisplayName(uri)
+        musicManager.playLocalUri(uri, trackTitle)
+        val roomId = _activeRoomId.value
+        if (roomId != null && canBroadcastToRoom) {
+            viewModelScope.launch {
+                roomRepository.updateRoomMusicState(roomId, trackTitle, true, account.displayName)
+            }
+        }
+        _roomEventMessage.value = "تم اختيار وتشغيل: $trackTitle"
+    }
+
+    fun toggleMusicPlayback(account: UserAccount, canBroadcastToRoom: Boolean) {
+        val currentState = musicManager.state.value
+        if (currentState.title.isBlank()) {
+            // If room has active preset music playing remotely, start it locally
+            val remoteTitle = activeRoom.value?.musicTitle.orEmpty()
+            val preset = RoomMusicPreset.entries.firstOrNull { it.titleAr == remoteTitle } ?: RoomMusicPreset.BAGHDAD_CALM
+            playPresetMusic(preset, account, canBroadcastToRoom)
+            return
+        }
+        val nowPlaying = musicManager.togglePlayPause()
+        listenerMutedMusic = !nowPlaying
+        val roomId = _activeRoomId.value
+        if (roomId != null && canBroadcastToRoom) {
+            viewModelScope.launch {
+                roomRepository.updateRoomMusicState(roomId, currentState.title, nowPlaying, account.displayName)
+            }
+        }
+    }
+
+    fun stopMusic(account: UserAccount, canBroadcastToRoom: Boolean) {
+        listenerMutedMusic = true
+        musicManager.stop()
+        val roomId = _activeRoomId.value
+        if (roomId != null && canBroadcastToRoom) {
+            viewModelScope.launch {
+                roomRepository.updateRoomMusicState(roomId, "", false, account.displayName)
+            }
+        }
+        _roomEventMessage.value = "تم إيقاف الموسيقى"
+    }
+
+    fun setMusicVolume(volume: Float) {
+        musicManager.setVolume(volume)
+    }
+
     fun kickMember(room: ChatRoom, member: RoomMember) {
         viewModelScope.launch {
             roomRepository.kickMemberFromRoom(room, member)
@@ -365,6 +487,7 @@ class RoomViewModel(
                 .onSuccess {
                     if (_activeRoomId.value == roomId) {
                         voiceManager.release()
+                        musicManager.release()
                         _activeRoomId.value = null
                     }
                     _roomEventMessage.value = if (deletePermanently) "تم حذف الغرفة" else "تم إغلاق الغرفة"
@@ -377,6 +500,7 @@ class RoomViewModel(
     override fun onCleared() {
         super.onCleared()
         voiceManager.release()
+        musicManager.release()
     }
 
     private companion object {

@@ -136,6 +136,11 @@
         "mutedUserIds": { "type": "array" },
         "pinnedMessageText": { "type": "string" },
         "pinnedMessageSender": { "type": "string" },
+        "roomAnnouncement": { "type": "string" },
+        "roomAnnouncementAuthor": { "type": "string" },
+        "musicTitle": { "type": "string" },
+        "musicPlaying": { "type": "boolean" },
+        "musicStarterName": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -177,7 +182,7 @@
     },
     "MicSeat": {
       "title": "MicSeat",
-      "description": "Voice seat inside a room (index 0..7).",
+      "description": "Voice seat inside a room (index 0..3).",
       "type": "object",
       "properties": {
         "roomId": { "type": "string" },
@@ -307,7 +312,7 @@
     },
     "/rooms/{roomId}/mic_seats/{seatId}": {
       "schema": { "$ref": "#/entities/MicSeat" },
-      "description": "8 voice seats per room"
+      "description": "4 voice seats per room"
     },
     "/rooms/{roomId}/webrtc_signals/{signalId}": {
       "schema": { "$ref": "#/entities/WebRtcSignal" },

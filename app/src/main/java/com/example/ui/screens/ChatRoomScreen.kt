@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.audio.RoomMusicState
 import com.example.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -46,6 +50,7 @@ fun ChatRoomScreen(
     micSeats: List<MicSeat>,
     recentGiftBanner: RoomMessage?,
     connectedVoicePeers: Int,
+    musicState: RoomMusicState,
     onDismissGiftBanner: () -> Unit,
     onLeaveRoom: () -> Unit,
     onSendMessage: (String) -> Unit,
@@ -63,6 +68,12 @@ fun ChatRoomScreen(
     onToggleMuteMember: (RoomMember) -> Unit,
     onToggleRoomModerator: (RoomMember) -> Unit,
     onUpdateRoomDetails: (name: String, desc: String, coverKey: String, micsLocked: Boolean, locked: Boolean) -> Unit,
+    onUpdateRoomAnnouncement: (String) -> Unit,
+    onPlayPresetMusic: (RoomMusicPreset) -> Unit,
+    onPlayLocalMusicFile: (Uri) -> Unit,
+    onToggleMusicPlayback: () -> Unit,
+    onStopMusic: () -> Unit,
+    onSetMusicVolume: (Float) -> Unit,
     onDeleteOrCloseRoom: (Boolean) -> Unit
 ) {
     BackHandler { onLeaveRoom() }
@@ -73,31 +84,68 @@ fun ChatRoomScreen(
     var showGiftSheet by remember { mutableStateOf(false) }
     var showMembersSheet by remember { mutableStateOf(false) }
     var showRoomSettingsSheet by remember { mutableStateOf(false) }
+    var showAnnouncementDialog by remember { mutableStateOf(false) }
+    var showMusicSheet by remember { mutableStateOf(false) }
     var selectedSeatForMod by remember { mutableStateOf<MicSeat?>(null) }
     var pendingSeatIndex by remember { mutableStateOf<Int?>(null) }
     var permissionDeniedNote by remember { mutableStateOf(false) }
+    var micNotice by remember { mutableStateOf<String?>(null) }
 
     val isOwner = account.parsedRole == UserRole.OWNER
     val isRoomCreatorOrMod = isOwner ||
         room.creatorId == account.userId ||
         account.userId in room.moderatorIds
     val isSelfMutedInRoom = !isOwner && account.userId in room.mutedUserIds
-    val mySeat = micSeats.firstOrNull { it.occupantUid == account.userId }
-    val activeSpeakersCount = micSeats.count { it.occupantUid.isNotBlank() && !it.micMuted && !it.adminMuted }
+    val stageSeats = remember(micSeats) { micSeats.take(4) }
+    val mySeat = stageSeats.firstOrNull { it.occupantUid == account.userId }
+    val activeSpeakersCount = stageSeats.count { it.occupantUid.isNotBlank() && !it.micMuted && !it.adminMuted }
+
+    val audioFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                onPlayLocalMusicFile(uri)
+            }
+        }
+    )
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted ->
             val seatIdx = pendingSeatIndex
             pendingSeatIndex = null
-            if (granted && seatIdx != null) {
+            if (granted) {
                 permissionDeniedNote = false
-                onTakeMicSeat(seatIdx, true)
-            } else if (!granted) {
+                micNotice = null
+                if (seatIdx != null) {
+                    onTakeMicSeat(seatIdx, true)
+                }
+            } else {
                 permissionDeniedNote = true
             }
         }
     )
+
+    val requestOrTakeSeat: (Int) -> Unit = { seatIdx ->
+        micNotice = null
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            permissionDeniedNote = false
+            onTakeMicSeat(seatIdx, true)
+        } else {
+            pendingSeatIndex = seatIdx
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
@@ -168,6 +216,16 @@ fun ChatRoomScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
+                        onClick = { showMusicSheet = true },
+                        modifier = Modifier.testTag("room_music_button")
+                    ) {
+                        Icon(
+                            Icons.Filled.MusicNote,
+                            contentDescription = "تشغيل الموسيقى",
+                            tint = if (musicState.isPlaying || room.musicPlaying) GoldBright else WhiteCrisp
+                        )
+                    }
+                    IconButton(
                         onClick = { showMembersSheet = true },
                         modifier = Modifier.testTag("room_members_button")
                     ) {
@@ -186,6 +244,202 @@ fun ChatRoomScreen(
                         modifier = Modifier.testTag("leave_room_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "مغادرة الغرفة", tint = RubyAlert)
+                    }
+                }
+            }
+        }
+
+        // Room Action Strip (Add Announcement + Music Player)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isRoomCreatorOrMod) {
+                FilledTonalButton(
+                    onClick = { showAnnouncementDialog = true },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = GoldSoft,
+                        contentColor = GoldBright
+                    ),
+                    border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.65f)),
+                    modifier = Modifier.weight(1f).testTag("add_room_announcement_button")
+                ) {
+                    Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (room.roomAnnouncement.isBlank()) "إضافة إعلان" else "تعديل إعلان الغرفة",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = { showMusicSheet = true },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (musicState.isPlaying) GoldRoyal.copy(alpha = 0.22f) else NavyElevated,
+                    contentColor = GoldBright
+                ),
+                border = BorderStroke(1.dp, if (musicState.isPlaying) GoldBright else NavyBorder),
+                modifier = Modifier.weight(1f).testTag("room_music_pill_button")
+            ) {
+                Icon(Icons.Filled.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (musicState.isPlaying) "الموسيقى تعمل 🎵" else "تشغيل الموسيقى",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Room Announcement Banner (Written by Room Owner / Moderator)
+        AnimatedVisibility(visible = room.roomAnnouncement.isNotBlank()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("room_announcement_banner"),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.2.dp, GoldBright.copy(alpha = 0.75f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(GoldSoft, NavyDeep, NavyElevated.copy(alpha = 0.9f))
+                            )
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(36.dp),
+                        shape = CircleShape,
+                        color = GoldRoyal.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, GoldBright)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Campaign, contentDescription = "إعلان الغرفة", tint = GoldBright, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (room.roomAnnouncementAuthor.isNotBlank()) {
+                                "إعلان الغرفة • ${room.roomAnnouncementAuthor}"
+                            } else {
+                                "إعلان الغرفة"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GoldBright,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = room.roomAnnouncement,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = WhiteCrisp
+                        )
+                    }
+                    if (isRoomCreatorOrMod) {
+                        IconButton(
+                            onClick = { showAnnouncementDialog = true },
+                            modifier = Modifier.testTag("edit_room_announcement_icon")
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = "تعديل الإعلان", tint = GoldRoyal, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active Room Music Mini-Bar
+        val activeTrackTitle = musicState.title.ifBlank { if (room.musicPlaying) room.musicTitle else "" }
+        AnimatedVisibility(visible = activeTrackTitle.isNotBlank()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("room_music_mini_bar"),
+                color = NavyElevated.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.55f))
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MusicNote,
+                                contentDescription = null,
+                                tint = if (musicState.isPlaying) EmeraldOnline else GoldBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = activeTrackTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GoldBright,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val sub = when {
+                                    musicState.isCustomFile -> "ملف صوتي من جهازك"
+                                    room.musicStarterName.isNotBlank() -> "بواسطة ${room.musicStarterName}"
+                                    else -> "موسيقى الغرفة"
+                                }
+                                Text(text = sub, style = MaterialTheme.typography.labelSmall, color = SilverMuted)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onToggleMusicPlayback,
+                                modifier = Modifier.testTag("music_play_pause_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (musicState.isPlaying) Icons.Filled.PauseCircle else Icons.Filled.PlayCircle,
+                                    contentDescription = if (musicState.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                    tint = GoldBright
+                                )
+                            }
+                            IconButton(
+                                onClick = onStopMusic,
+                                modifier = Modifier.testTag("music_stop_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.StopCircle,
+                                    contentDescription = "إيقاف الموسيقى",
+                                    tint = RubyAlert
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.VolumeUp, contentDescription = "مستوى الصوت", tint = GoldRoyal, modifier = Modifier.size(16.dp))
+                        Slider(
+                            value = musicState.volume,
+                            onValueChange = onSetMusicVolume,
+                            modifier = Modifier.weight(1f).height(26.dp)
+                        )
+                    }
+                    musicState.errorMessage?.let { err ->
+                        Text(text = err, style = MaterialTheme.typography.labelSmall, color = RubyAlert)
                     }
                 }
             }
@@ -262,23 +516,57 @@ fun ChatRoomScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 color = RubyAlert.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, RubyAlert.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "يرجى السماح بصلاحية الميكروفون للتحدث على المايك.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WhiteCrisp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null)
+                            )
+                            runCatching { context.startActivity(intent) }
+                        }
+                    ) {
+                        Text("الإعدادات", color = GoldBright, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        micNotice?.let { note ->
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                color = GoldSoft,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.5f))
             ) {
                 Text(
-                    text = "يرجى السماح بصلاحية الميكروفون للتحدث في المقاعد الصوتية.",
+                    text = note,
                     style = MaterialTheme.typography.bodySmall,
-                    color = WhiteCrisp,
-                    modifier = Modifier.padding(10.dp)
+                    color = GoldBright,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
         }
 
-        // 8 Voice Mic Seats Stage (2 rows of 4)
+        // 4 Voice Mic Seats Stage (1 clean row of 4)
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            color = NavyDeep.copy(alpha = 0.9f),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            color = NavyDeep.copy(alpha = 0.92f),
             shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, NavyBorder)
+            border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.3f))
         ) {
             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -289,7 +577,7 @@ fun ChatRoomScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = GoldBright, modifier = Modifier.size(16.dp))
                         Text(
-                            text = if (room.micsLocked) "المايكات مغلقة من المشرف" else "المقاعد الصوتية المباشرة",
+                            text = if (room.micsLocked) "المايكات مغلقة من المشرف" else "المقاعد الصوتية (4 مايكات)",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (room.micsLocked) RubyAlert else GoldBright
                         )
@@ -309,45 +597,42 @@ fun ChatRoomScreen(
                     }
                 }
 
-                val rows = micSeats.chunked(4)
-                rows.forEach { rowSeats ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowSeats.forEach { seat ->
-                            MicSeatTile(
-                                seat = seat,
-                                isMe = seat.occupantUid == account.userId,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    when {
-                                        seat.occupantUid == account.userId -> {
-                                            onToggleSelfMicMute(seat)
-                                        }
-                                        seat.occupantUid.isBlank() -> {
-                                            if (seat.locked || (room.micsLocked && !isRoomCreatorOrMod)) {
-                                                // locked for non-mods
-                                            } else {
-                                                val granted = ContextCompat.checkSelfPermission(
-                                                    context,
-                                                    Manifest.permission.RECORD_AUDIO
-                                                ) == PackageManager.PERMISSION_GRANTED
-                                                if (granted) {
-                                                    onTakeMicSeat(seat.seatIndex, true)
-                                                } else {
-                                                    pendingSeatIndex = seat.seatIndex
-                                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    stageSeats.forEach { seat ->
+                        MicSeatTile(
+                            seat = seat,
+                            isMe = seat.occupantUid == account.userId,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                when {
+                                    seat.occupantUid == account.userId -> {
+                                        onToggleSelfMicMute(seat)
+                                    }
+                                    seat.occupantUid.isBlank() -> {
+                                        when {
+                                            seat.locked && !isRoomCreatorOrMod -> {
+                                                micNotice = "هذا المايك مقفل من قبل المشرف."
+                                            }
+                                            room.micsLocked && !isRoomCreatorOrMod -> {
+                                                micNotice = "المايكات مقفلة مؤقتاً من قبل المشرف."
+                                            }
+                                            else -> {
+                                                requestOrTakeSeat(seat.seatIndex)
                                             }
                                         }
-                                        isRoomCreatorOrMod -> {
-                                            selectedSeatForMod = seat
-                                        }
+                                    }
+                                    isRoomCreatorOrMod -> {
+                                        selectedSeatForMod = seat
+                                    }
+                                    else -> {
+                                        micNotice = "هذا المايك مشغول بـ ${seat.occupantName}، اختر مايكاً فارغاً."
                                     }
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
 
@@ -386,6 +671,31 @@ fun ChatRoomScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("النزول من المايك", style = MaterialTheme.typography.labelMedium)
                         }
+                    }
+                } else {
+                    val openSeat = stageSeats.firstOrNull {
+                        it.occupantUid.isBlank() && (!it.locked || isRoomCreatorOrMod)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (room.micsLocked && !isRoomCreatorOrMod) {
+                                micNotice = "المايكات مقفلة مؤقتاً من قبل المشرف."
+                            } else if (openSeat != null) {
+                                requestOrTakeSeat(openSeat.seatIndex)
+                            } else {
+                                micNotice = "جميع المايكات الأربعة مشغولة حالياً."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("quick_take_mic_button"),
+                        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Filled.Mic, contentDescription = null, tint = GoldBright, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (openSeat != null) "اصعد على المايك وتحدث الآن" else "المايكات ممتلئة حالياً",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GoldBright
+                        )
                     }
                 }
             }
@@ -575,6 +885,204 @@ fun ChatRoomScreen(
                 onDeleteOrCloseRoom(deletePerm)
             }
         )
+    }
+
+    if (showAnnouncementDialog) {
+        RoomAnnouncementDialog(
+            initialAnnouncement = room.roomAnnouncement,
+            onDismiss = { showAnnouncementDialog = false },
+            onSave = { text ->
+                onUpdateRoomAnnouncement(text)
+                showAnnouncementDialog = false
+            }
+        )
+    }
+
+    if (showMusicSheet) {
+        RoomMusicSheet(
+            musicState = musicState,
+            onDismiss = { showMusicSheet = false },
+            onPickLocalFile = {
+                audioFilePickerLauncher.launch(arrayOf("audio/*"))
+            },
+            onSelectPreset = { preset ->
+                onPlayPresetMusic(preset)
+            },
+            onTogglePlayPause = onToggleMusicPlayback,
+            onStop = onStopMusic,
+            onVolumeChange = onSetMusicVolume
+        )
+    }
+}
+
+@Composable
+private fun RoomAnnouncementDialog(
+    initialAnnouncement: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var text by remember { mutableStateOf(initialAnnouncement) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.Campaign, contentDescription = null, tint = GoldBright)
+                Text("إضافة إعلان للغرفة", color = GoldBright)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "اكتب أي إعلان أو ترحيب أو قوانين الغرفة ليظهر أعلى الغرفة لجميع المتواجدين.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SilverMuted
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 500) text = it },
+                    label = { Text("نص الإعلان (حتى 500 حرف)") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth().testTag("room_announcement_input")
+                )
+                if (initialAnnouncement.isNotBlank()) {
+                    TextButton(
+                        onClick = { onSave("") },
+                        modifier = Modifier.testTag("clear_room_announcement_button"),
+                        colors = ButtonDefaults.textButtonColors(contentColor = RubyAlert)
+                    ) {
+                        Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("مسح الإعلان الحالي")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            GoldPrimaryButton(
+                text = "نشر الإعلان",
+                testTag = "save_room_announcement_button",
+                onClick = { onSave(text) }
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoomMusicSheet(
+    musicState: RoomMusicState,
+    onDismiss: () -> Unit,
+    onPickLocalFile: () -> Unit,
+    onSelectPreset: (RoomMusicPreset) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onStop: () -> Unit,
+    onVolumeChange: (Float) -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = NavyDeep
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = GoldBright)
+                    Text("موسيقى غرفة الدردشة", style = MaterialTheme.typography.titleLarge, color = GoldBright)
+                }
+                if (musicState.title.isNotBlank()) {
+                    TextButton(onClick = onStop, colors = ButtonDefaults.textButtonColors(contentColor = RubyAlert)) {
+                        Text("إيقاف")
+                    }
+                }
+            }
+
+            // Pick audio file from storage via Google Play compliant SAF OpenDocument
+            GoldPrimaryButton(
+                text = "اختيار ملف موسيقى من الهاتف",
+                icon = Icons.Filled.FolderOpen,
+                testTag = "pick_local_music_button",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onPickLocalFile
+            )
+            Text(
+                text = "يتم فتح منتقي الملفات الآمن لمنح التطبيق إذن قراءة ملف الموسيقى الذي تختاره فقط (MP3 / M4A / WAV).",
+                style = MaterialTheme.typography.labelSmall,
+                color = SilverMuted
+            )
+
+            Text("مقطوعات جاهزة بدون إنترنت:", style = MaterialTheme.typography.labelLarge, color = GoldRoyal)
+            RoomMusicPreset.entries.forEach { preset ->
+                val isSelected = musicState.activePresetKey == preset.key
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectPreset(preset) }
+                        .testTag("music_preset_${preset.key}"),
+                    color = if (isSelected) GoldSoft else NavyElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, if (isSelected) GoldBright else NavyBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected && musicState.isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
+                                contentDescription = null,
+                                tint = GoldBright
+                            )
+                            Column {
+                                Text(preset.titleAr, style = MaterialTheme.typography.titleSmall, color = GoldBright)
+                                Text(preset.subtitleAr, style = MaterialTheme.typography.bodySmall, color = SilverMuted)
+                            }
+                        }
+                        IconButton(onClick = {
+                            if (isSelected) onTogglePlayPause() else onSelectPreset(preset)
+                        }) {
+                            Icon(
+                                imageVector = if (isSelected && musicState.isPlaying) Icons.Filled.PauseCircle else Icons.Filled.PlayCircle,
+                                contentDescription = "تشغيل أو إيقاف",
+                                tint = GoldRoyal
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Filled.VolumeUp, contentDescription = null, tint = GoldBright)
+                Text("الصوت", style = MaterialTheme.typography.labelMedium, color = WhiteCrisp)
+                Slider(
+                    value = musicState.volume,
+                    onValueChange = onVolumeChange,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+        }
     }
 }
 

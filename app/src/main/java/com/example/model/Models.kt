@@ -69,6 +69,22 @@ enum class RoomCoverPreset(val key: String, val arabicName: String) {
     BAGHDAD_NIGHT("baghdad_night", "ليالي بغداد")
 }
 
+enum class RoomMusicPreset(
+    val key: String,
+    val titleAr: String,
+    val subtitleAr: String,
+    val baseFreqHz: Double
+) {
+    BAGHDAD_CALM("baghdad_calm", "أوتار بغداد الهادئة", "مقام هادئ وأجواء دافئة", 220.0),
+    ROYAL_MAJLIS("royal_majlis", "موسيقى المجلس الملكي", "إيقاع عربي فخم للمجالس", 261.63),
+    NIGHT_LOUNGE("night_lounge", "ليالي الفخامة", "ألحان ليلية هادئة للدردشة", 196.0);
+
+    companion object {
+        fun fromKey(key: String?): RoomMusicPreset? =
+            entries.firstOrNull { it.key == key }
+    }
+}
+
 enum class ProfileBgPreset(val key: String, val arabicName: String, val subtitleAr: String) {
     ROYAL_NAVY_GOLD("royal_navy_gold", "الشعار الملكي الذهبي", "كحلي عميق مع زخارف ذهبية"),
     NAVY_GEOMETRIC("navy_geometric", "هندسة النخبة", "تدرج كحلي مع خطوط ذهبية"),
@@ -289,6 +305,11 @@ data class ChatRoom(
     val mutedUserIds: List<String> = emptyList(),
     val pinnedMessageText: String = "",
     val pinnedMessageSender: String = "",
+    val roomAnnouncement: String = "",
+    val roomAnnouncementAuthor: String = "",
+    val musicTitle: String = "",
+    val musicPlaying: Boolean = false,
+    val musicStarterName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
