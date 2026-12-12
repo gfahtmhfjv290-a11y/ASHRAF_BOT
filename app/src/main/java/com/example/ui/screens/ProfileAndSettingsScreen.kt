@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import com.example.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -40,11 +40,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.R
+import com.example.audio.AlarmManagerHelper
+import com.example.audio.AlarmPlaybackController
 import com.example.data.ProfileImageStorage
 import com.example.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -55,6 +59,7 @@ fun ProfileAndSettingsScreen(
     unreadNotificationsCount: Int,
     fcmConnected: Boolean,
     darkThemeEnabled: Boolean,
+    languagePrefs: LanguagePrefs,
     isBusy: Boolean,
     onUpdateProfile: (
         displayName: String,
@@ -62,20 +67,48 @@ fun ProfileAndSettingsScreen(
         bio: String,
         avatarKey: String,
         avatarUrl: String,
+        avatarFrameKey: String,
+        nameColorKey: String,
         profileBgKey: String,
         profileBgUrl: String
     ) -> Unit,
+    onUpdatePrivacyAndDeviceSettings: (
+        disableFriendRequests: Boolean,
+        hideProfileInfo: Boolean,
+        vibrationEnabled: Boolean
+    ) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onSetIncludeArabic: (Boolean) -> Unit,
+    onSetIncludeEnglish: (Boolean) -> Unit,
     onUpdateNotificationSettings: (Boolean, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onSendTestPushNotification: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenSupport: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
+    onUpdatePassword: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
+    val labels = LocalAppLabels.current
     var showEditDialog by remember { mutableStateOf(false) }
     var showQuickBioDialog by remember { mutableStateOf(false) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
+
+    val isAlarmRinging by AlarmPlaybackController.isRinging.collectAsState()
+    var alarmTriggerAtMs by remember { mutableLongStateOf(AlarmManagerHelper.getScheduledTriggerMs(context)) }
+    var alarmSongTitle by remember { mutableStateOf(AlarmManagerHelper.getSavedSongTitle(context)) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(alarmTriggerAtMs, isAlarmRinging) {
+        while (alarmTriggerAtMs > 0L || isAlarmRinging) {
+            nowMs = System.currentTimeMillis()
+            if (alarmTriggerAtMs > 0L && nowMs >= alarmTriggerAtMs && AlarmManagerHelper.getScheduledTriggerMs(context) == 0L) {
+                alarmTriggerAtMs = 0L
+            }
+            delay(1000L)
+        }
+    }
 
     var notifPermissionGranted by remember {
         mutableStateOf(
@@ -107,25 +140,20 @@ fun ProfileAndSettingsScreen(
         onResult = { uri ->
             if (uri != null) {
                 runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 persistedFilesCount = runCatching { context.contentResolver.persistedUriPermissions.size }.getOrDefault(1)
             }
         }
     )
-    val audioDocumentLauncher = rememberLauncherForActivityResult(
+    val alarmSongPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
             if (uri != null) {
                 runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
+                alarmSongTitle = AlarmManagerHelper.saveSongSelection(context, uri)
                 persistedFilesCount = runCatching { context.contentResolver.persistedUriPermissions.size }.getOrDefault(1)
             }
         }
@@ -135,7 +163,6 @@ fun ProfileAndSettingsScreen(
         computeUserBadges(account, receivedGifts, friendsCount)
     }
     val unlockedBadgesCount = remember(badges) { badges.count { it.unlocked } }
-    val totalReceivedValue = remember(receivedGifts) { receivedGifts.sumOf { it.cost } }
 
     LazyColumn(
         modifier = Modifier
@@ -144,16 +171,15 @@ fun ProfileAndSettingsScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Luxury Navy & Gold Profile Hero Banner Card
+        // 1. Viola Hero Profile Banner Card
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                color = NavySurface,
-                border = BorderStroke(1.5.dp, Brush.linearGradient(listOf(GoldBright, GoldDeep)))
+                color = ViolaSurface,
+                border = BorderStroke(1.5.dp, Brush.linearGradient(listOf(GoldBright, MagentaNeon)))
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Custom Profile Backdrop Area
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -164,7 +190,6 @@ fun ProfileAndSettingsScreen(
                             bgUrl = account.profileBgUrl,
                             modifier = Modifier.fillMaxSize()
                         )
-                        // Top bar inside banner
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -172,46 +197,23 @@ fun ProfileAndSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                color = NavyMidnight.copy(alpha = 0.72f),
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.55f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (account.online) EmeraldOnline else SilverMuted)
-                                    )
-                                    Text(
-                                        text = if (account.online) "متصل الآن" else "غير متصل",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = WhiteCrisp
-                                    )
-                                }
-                            }
+                            ReferralCodeChip(code = account.referralCode)
                             FilledTonalButton(
                                 onClick = { showEditDialog = true },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = NavyMidnight.copy(alpha = 0.8f),
+                                    containerColor = ViolaNightDeep.copy(alpha = 0.85f),
                                     contentColor = GoldBright
                                 ),
-                                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.7f)),
+                                border = BorderStroke(1.dp, PinkBlossom.copy(alpha = 0.7f)),
                                 modifier = Modifier.testTag("edit_profile_button")
                             ) {
                                 Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("تخصيص الملف والخلفية", style = MaterialTheme.typography.labelMedium)
+                                Text("تعديل الملف والإطار واللون", style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
-                        // Avatar + Name overlapping bottom of backdrop
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
@@ -225,7 +227,8 @@ fun ProfileAndSettingsScreen(
                                 avatarUrl = account.avatarUrl,
                                 size = 78.dp,
                                 online = account.online,
-                                hasGoldRing = true
+                                hasGoldRing = account.parsedRole == UserRole.OWNER,
+                                frameKey = account.avatarFrameKey
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(
@@ -235,28 +238,29 @@ fun ProfileAndSettingsScreen(
                                     Text(
                                         text = account.displayName,
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = GoldBright,
+                                        color = nameColorFromKey(account.nameColorKey),
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     RoleBadge(account.parsedRole)
+                                    VipLevelBadge(totalEarned = account.totalPointsEarned + account.totalGemsEarned)
                                 }
                                 Text(
-                                    text = "@${account.username}",
+                                    text = account.phoneNumber.ifBlank { "@${account.username}" },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SilverMuted
+                                    color = PinkMuted
                                 )
                             }
                         }
                     }
 
-                    // Bio & Wallet Metrics Strip
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(NavyDeep.copy(alpha = 0.9f))
+                            .background(ViolaNightDeep.copy(alpha = 0.92f))
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
                             modifier = Modifier
@@ -264,31 +268,24 @@ fun ProfileAndSettingsScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { showQuickBioDialog = true }
                                 .testTag("quick_edit_bio_card"),
-                            color = NavyElevated.copy(alpha = 0.55f),
+                            color = ViolaElevated.copy(alpha = 0.6f),
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.28f))
+                            border = BorderStroke(1.dp, MagentaNeon.copy(alpha = 0.35f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("النبذة الشخصية", style = MaterialTheme.typography.labelSmall, color = PinkBlossom)
                                     Text(
-                                        text = "النبذة الشخصية",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = GoldRoyal
-                                    )
-                                    Text(
-                                        text = account.bio.ifBlank { "أضف نبذة شخصية تعبر عنك في مجتمع ASHRAF CHAT..." },
+                                        text = account.bio.ifBlank { "أضف نبذة شخصية تعبر عنك في فيولا لايف..." },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = WhiteCrisp
                                     )
                                 }
-                                IconButton(
-                                    onClick = { showQuickBioDialog = true },
-                                    modifier = Modifier.testTag("quick_edit_bio_button")
-                                ) {
+                                IconButton(onClick = { showQuickBioDialog = true }) {
                                     Icon(Icons.Filled.EditNote, contentDescription = "تعديل النبذة", tint = GoldBright)
                                 }
                             }
@@ -296,185 +293,244 @@ fun ProfileAndSettingsScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            GemChip(gems = account.gems)
+                            PointsChip(points = account.points, modifier = Modifier.weight(1f))
+                            GemChip(gems = account.gems, modifier = Modifier.weight(1f))
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             ProfileStatPill(emoji = "🏅", value = "$unlockedBadgesCount/${badges.size}", label = "أوسمة")
                             ProfileStatPill(emoji = "🎁", value = "${receivedGifts.size}", label = "هدايا")
+                            ProfileStatPill(emoji = "🤝", value = "$friendsCount", label = "أصدقاء")
                         }
                     }
                 }
             }
         }
 
-        // 2. Earned Badges & Achievements Showcase
+        // 2. Privacy & Vibration Controls Card
         item {
-            LuxuryCard(highlightGold = true, modifier = Modifier.fillMaxWidth().testTag("profile_badges_card")) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.MilitaryTech, contentDescription = null, tint = GoldBright)
-                        Text("الأوسمة والإنجازات", style = MaterialTheme.typography.titleMedium, color = GoldBright)
-                    }
-                    Surface(
-                        color = GoldSoft,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.55f))
-                    ) {
-                        Text(
-                            text = "$unlockedBadgesCount من ${badges.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = GoldBright,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
+            LuxuryCard(highlightGold = true, modifier = Modifier.fillMaxWidth().testTag("privacy_settings_card")) {
+                Text("الخصوصية والصداقة والاهتزاز", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                Spacer(Modifier.height(6.dp))
+                SettingSwitchRow(
+                    label = "تعطيل الصداقة (من يرسل لك طلباً لا يستلم أي رد أو إشعار)",
+                    checked = account.disableFriendRequests
+                ) { next ->
+                    onUpdatePrivacyAndDeviceSettings(next, account.hideProfileInfo, account.vibrationEnabled)
                 }
-                Spacer(Modifier.height(10.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(badges, key = { it.id }) { badge ->
-                        BadgeShowcaseCard(badge = badge)
-                    }
+                SettingSwitchRow(
+                    label = "إخفاء المعلومات (يظهر للناس كود الإحالة الخاص بك فقط)",
+                    checked = account.hideProfileInfo
+                ) { next ->
+                    onUpdatePrivacyAndDeviceSettings(account.disableFriendRequests, next, account.vibrationEnabled)
+                }
+                SettingSwitchRow(
+                    label = "الاهتزاز داخل التطبيق (مُعطّل افتراضياً)",
+                    checked = account.vibrationEnabled
+                ) { next ->
+                    onUpdatePrivacyAndDeviceSettings(account.disableFriendRequests, account.hideProfileInfo, next)
                 }
             }
         }
 
-        // 3. Luxury Received Gifts Showcase
+        // 3. 24-Hour Alarm & Direct Song Player Card
         item {
-            LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("profile_gifts_card")) {
+            val remainingMs = (alarmTriggerAtMs - nowMs).coerceAtLeast(0L)
+            val hrs = remainingMs / 3_600_000L
+            val mins = (remainingMs % 3_600_000L) / 60_000L
+            val secs = (remainingMs % 60_000L) / 1000L
+
+            LuxuryCard(highlightGold = isAlarmRinging, modifier = Modifier.fillMaxWidth().testTag("alarm_24h_card")) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = GoldBright)
-                        Text("سجل الهدايا الفاخرة المستلمة", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                        Icon(Icons.Filled.Alarm, contentDescription = null, tint = GoldBright)
+                        Text("منبه مؤقت 24 ساعة + أغنية", style = MaterialTheme.typography.titleMedium, color = GoldBright)
                     }
+                    if (isAlarmRinging) {
+                        Badge(containerColor = RubyAlert) { Text("يرن الآن", color = WhiteCrisp) }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "الأغنية المختارة: $alarmSongTitle",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PinkBlossom
+                )
+                if (remainingMs > 0L) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${formatGems(totalReceivedValue)} 💎",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = GoldRoyal,
+                        text = String.format("الوقت المتبقي للرنين: %02d:%02d:%02d", hrs, mins, secs),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = EmeraldOnline,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Spacer(Modifier.height(10.dp))
 
-                // Per-gift luxury tally strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    GiftCatalogItem.entries.forEach { catalogGift ->
-                        val count = receivedGifts.count { it.giftKey == catalogGift.key }
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            color = if (count > 0) GoldSoft.copy(alpha = 0.85f) else NavyElevated.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                if (count > 0) GoldRoyal.copy(alpha = 0.65f) else NavyBorder
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(catalogGift.emoji, fontSize = 18.sp)
-                                Text(
-                                    text = "×$count",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (count > 0) GoldBright else SilverMuted,
-                                    fontWeight = FontWeight.Bold
-                                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { alarmSongPicker.launch(arrayOf("audio/*")) },
+                        modifier = Modifier.weight(1f).testTag("pick_alarm_song_button"),
+                        border = BorderStroke(1.dp, PinkBlossom.copy(alpha = 0.7f))
+                    ) {
+                        Icon(Icons.Filled.LibraryMusic, contentDescription = null, modifier = Modifier.size(16.dp), tint = PinkBlossom)
+                        Spacer(Modifier.width(4.dp))
+                        Text("اختيار أغنية", color = PinkBlossom, style = MaterialTheme.typography.labelSmall)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (!notifPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
-                        }
+                            alarmTriggerAtMs = AlarmManagerHelper.scheduleAlarm(
+                                context = context,
+                                delayMillis = AlarmManagerHelper.HOURS_24_MS
+                            )
+                        },
+                        modifier = Modifier.weight(1f).testTag("start_24h_alarm_button"),
+                        border = BorderStroke(1.dp, GoldBright)
+                    ) {
+                        Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(16.dp), tint = GoldBright)
+                        Spacer(Modifier.width(4.dp))
+                        Text("تشغيل 24 ساعة", color = GoldBright, style = MaterialTheme.typography.labelSmall)
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                if (receivedGifts.isEmpty()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = NavyElevated.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text(
-                            text = "لم تتلقَّ هدايا في الغرف بعد. شارك في المقاعد الصوتية لتتلألأ هدايا الأعضاء هنا!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SilverMuted,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        receivedGifts.take(8).forEach { gift ->
-                            val item = GiftCatalogItem.fromKey(gift.giftKey)
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = NavyElevated.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.35f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        modifier = Modifier.size(42.dp),
-                                        shape = CircleShape,
-                                        color = GoldSoft,
-                                        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.5f))
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(item.emoji, fontSize = 20.sp)
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "${item.arabicName} من ${gift.senderName}",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = GoldBright,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (gift.roomName.isNotBlank()) "في غرفة: ${gift.roomName}" else "داخل غرفة الدردشة",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = SilverMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = "+${formatGems(gift.cost)} 💎",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = GoldRoyal,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = formatBaghdadDateTime(gift.createdAt),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SilverMuted
-                                        )
-                                    }
-                                }
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (!notifPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
+                            alarmTriggerAtMs = AlarmManagerHelper.scheduleAlarm(context, delayMillis = 5_000L)
+                        },
+                        modifier = Modifier.weight(1f).testTag("test_alarm_5s_button")
+                    ) {
+                        Text("تشغيل فوري بعد 5 ثوانٍ", style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (isAlarmRinging || remainingMs > 0L) {
+                        Button(
+                            onClick = {
+                                AlarmManagerHelper.cancelScheduledAlarm(context)
+                                alarmTriggerAtMs = 0L
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = RubyAlert),
+                            modifier = Modifier.weight(1f).testTag("stop_alarm_button")
+                        ) {
+                            Icon(Icons.Filled.AlarmOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("إيقاف الأغنية", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
             }
         }
 
-        // 4. Quick Links
+        // 4. Language Settings Card (Can remove Arabic and English or switch between any available language)
+        item {
+            val availableLangs = remember(languagePrefs) { languagePrefs.availableLanguages() }
+            LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("language_settings_card")) {
+                Text("إعدادات اللغة (${languagePrefs.selected.nativeLabel})", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "يمكنك إزالة العربية أو الإنجليزية من قائمة اللغات أو التبديل بين اللغات المتاحة فوراً.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SilverMuted
+                )
+                Spacer(Modifier.height(8.dp))
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(availableLangs, key = { it.code }) { lang ->
+                        FilterChip(
+                            selected = languagePrefs.selected == lang,
+                            onClick = { onSelectLanguage(lang) },
+                            label = { Text("${lang.flag} ${lang.nativeLabel}") }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                SettingSwitchRow(
+                    label = "إظهار اللغة العربية في الإعدادات (أوقفها لإزالة العربية)",
+                    checked = languagePrefs.includeArabic
+                ) { onSetIncludeArabic(it) }
+                SettingSwitchRow(
+                    label = "إظهار اللغة الإنجليزية في الإعدادات (أوقفها لإزالة الإنجليزية)",
+                    checked = languagePrefs.includeEnglish
+                ) { onSetIncludeEnglish(it) }
+            }
+        }
+
+        // 5. In-App File & Microphone Permissions Card
+        item {
+            LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("file_permissions_card")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.FolderShared, contentDescription = null, tint = GoldBright)
+                        Text("أذونات الملفات والمايك من داخل التطبيق", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                    }
+                    Surface(
+                        color = if (persistedFilesCount > 0) EmeraldOnline.copy(alpha = 0.18f) else GoldSoft,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = if (persistedFilesCount > 0) "مصرّح ($persistedFilesCount)" else "SAF آمن",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (persistedFilesCount > 0) EmeraldOnline else GoldBright,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { folderPermissionLauncher.launch(null) },
+                        modifier = Modifier.weight(1f).testTag("grant_files_permission_button"),
+                        border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.7f))
+                    ) {
+                        Icon(Icons.Filled.CreateNewFolder, contentDescription = null, tint = GoldBright, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("السماح للملفات", color = GoldBright, style = MaterialTheme.typography.labelSmall)
+                    }
+                    OutlinedButton(
+                        onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                        modifier = Modifier.weight(1f).testTag("grant_mic_permission_button"),
+                        border = BorderStroke(1.dp, if (micPermissionGranted) EmeraldOnline else PinkBlossom)
+                    ) {
+                        Icon(Icons.Filled.Mic, contentDescription = null, tint = if (micPermissionGranted) EmeraldOnline else PinkBlossom, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (micPermissionGranted) "المايك مفعّل ✓" else "السماح للمايك", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+
+        // 6. Badges Showcase
+        item {
+            LuxuryCard(modifier = Modifier.fillMaxWidth()) {
+                Text("الأوسمة ($unlockedBadgesCount / ${badges.size})", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(badges, key = { it.id }) { badge -> BadgeShowcaseCard(badge = badge) }
+                }
+            }
+        }
+
+        // 7. Links & FCM Notification Settings
         item {
             LuxuryCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsActionRow(
@@ -483,6 +539,14 @@ fun ProfileAndSettingsScreen(
                     badgeText = if (unreadNotificationsCount > 0) unreadNotificationsCount.toString() else null,
                     testTag = "profile_notifications_button",
                     onClick = onOpenNotifications
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                SettingsActionRow(
+                    icon = Icons.Filled.Lock,
+                    title = "كلمة مرور حفظ معلومات الحساب",
+                    badgeText = if (account.passwordHash.isNotBlank()) "محفوظة ✓" else "تعيين",
+                    testTag = "profile_password_button",
+                    onClick = { showPasswordDialog = true }
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 SettingsActionRow(
@@ -495,7 +559,7 @@ fun ProfileAndSettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     SettingsActionRow(
                         icon = Icons.Filled.AdminPanelSettings,
-                        title = "لوحة تحكم المالك (OWNER)",
+                        title = "لوحة تحكم المالك (#1 OWNER)",
                         highlight = true,
                         testTag = "profile_owner_panel_button",
                         onClick = onOpenOwnerPanel
@@ -504,163 +568,22 @@ fun ProfileAndSettingsScreen(
             }
         }
 
-        // 4.5 File Access & System Permissions Card (Play Policy Compliant SAF + Photo Picker)
-        item {
-            LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("file_permissions_card")) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.FolderShared, contentDescription = null, tint = GoldBright)
-                        Text("أذونات السماح للملفات والصوت", style = MaterialTheme.typography.titleMedium, color = GoldBright)
-                    }
-                    Surface(
-                        color = if (persistedFilesCount > 0) EmeraldOnline.copy(alpha = 0.18f) else GoldSoft,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, if (persistedFilesCount > 0) EmeraldOnline else GoldRoyal.copy(alpha = 0.6f))
-                    ) {
-                        Text(
-                            text = if (persistedFilesCount > 0) "مصرّح ($persistedFilesCount)" else "SAF آمن",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (persistedFilesCount > 0) EmeraldOnline else GoldBright,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "امنح التطبيق إذن الوصول لمجلداتك أو ملفات الموسيقى لتشغيلها داخل الغرف واختيار خلفياتك بأمان تام.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SilverMuted
-                )
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { folderPermissionLauncher.launch(null) },
-                        modifier = Modifier.weight(1f).testTag("grant_files_permission_button"),
-                        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.65f))
-                    ) {
-                        Icon(Icons.Filled.CreateNewFolder, contentDescription = null, tint = GoldBright, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("إذن المجلدات", color = GoldBright, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { audioDocumentLauncher.launch(arrayOf("audio/*")) },
-                        modifier = Modifier.weight(1f).testTag("grant_audio_file_button"),
-                        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.65f))
-                    ) {
-                        Icon(Icons.Filled.AudioFile, contentDescription = null, tint = GoldBright, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("ملف موسيقى", color = GoldBright, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Mic, contentDescription = null, tint = if (micPermissionGranted) EmeraldOnline else AmberWarn, modifier = Modifier.size(18.dp))
-                        Text("إذن الميكروفون للصوت المباشر", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (micPermissionGranted) {
-                        Text("مفعّل ✓", style = MaterialTheme.typography.labelMedium, color = EmeraldOnline)
-                    } else {
-                        TextButton(
-                            onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                            modifier = Modifier.testTag("grant_mic_permission_button")
-                        ) {
-                            Text("سماح", color = GoldBright, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. Firebase Cloud Messaging & Notification Preferences
         item {
             LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("notification_settings_card")) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("إعدادات الإشعارات الفورية (FCM)", style = MaterialTheme.typography.titleMedium, color = GoldBright)
-                    Surface(
-                        color = if (fcmConnected) EmeraldOnline.copy(alpha = 0.18f) else AmberWarn.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, if (fcmConnected) EmeraldOnline else AmberWarn)
-                    ) {
-                        Text(
-                            text = if (fcmConnected) "FCM متصل ✓" else "بانتظار المزامنة",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (fcmConnected) EmeraldOnline else AmberWarn,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("إشعارات التطبيق (FCM)", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                    Text(if (fcmConnected) "متصل ✓" else "مزامنة", style = MaterialTheme.typography.labelSmall, color = if (fcmConnected) EmeraldOnline else PinkMuted)
                 }
-                Spacer(Modifier.height(8.dp))
-
-                if (!notifPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        color = AmberWarn.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AmberWarn.copy(alpha = 0.55f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "قم بالسماح بإشعارات النظام لتظهر التنبيهات الفورية.",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(
-                                onClick = {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                },
-                                modifier = Modifier.testTag("grant_notification_permission_button")
-                            ) {
-                                Text("تفعيل الآن", color = GoldBright, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-
-                SettingSwitchRow("الوضع الداكن (كحلي وذهبي)", darkThemeEnabled) {
-                    onToggleDarkTheme(it)
-                }
-                SettingSwitchRow("إشعارات الرسائل الجديدة في الغرف", account.notifyMessages) {
+                SettingSwitchRow("الوضع الليلي البنفسجي", darkThemeEnabled) { onToggleDarkTheme(it) }
+                SettingSwitchRow("إشعارات الرسائل", account.notifyMessages) {
                     onUpdateNotificationSettings(it, account.notifyGifts, account.notifyRewards, account.notifySupport, account.notifyAnnouncements)
                 }
-                SettingSwitchRow("إشعارات استلام الهدايا الفاخرة", account.notifyGifts) {
+                SettingSwitchRow("إشعارات الهدايا", account.notifyGifts) {
                     onUpdateNotificationSettings(account.notifyMessages, it, account.notifyRewards, account.notifySupport, account.notifyAnnouncements)
                 }
-                SettingSwitchRow("إشعارات المكافآت اليومية للجواهر", account.notifyRewards) {
+                SettingSwitchRow("إشعارات المكافآت", account.notifyRewards) {
                     onUpdateNotificationSettings(account.notifyMessages, account.notifyGifts, it, account.notifySupport, account.notifyAnnouncements)
                 }
-                SettingSwitchRow("إشعارات ردود الدعم الفني", account.notifySupport) {
-                    onUpdateNotificationSettings(account.notifyMessages, account.notifyGifts, account.notifyRewards, it, account.notifyAnnouncements)
-                }
-                SettingSwitchRow("الإعلانات الرسمية", account.notifyAnnouncements) {
-                    onUpdateNotificationSettings(account.notifyMessages, account.notifyGifts, account.notifyRewards, account.notifySupport, it)
-                }
-
-                Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {
                         if (!notifPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -669,55 +592,44 @@ fun ProfileAndSettingsScreen(
                             onSendTestPushNotification()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("test_fcm_notification_button"),
-                    border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.65f))
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = GoldBright, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
                     Text("إرسال إشعار تجريبي فوري", color = GoldBright)
                 }
             }
         }
 
-        // 6. Sign Out & Version 4.1 Card
         item {
             OutlinedButton(
                 onClick = onSignOut,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp)
-                    .testTag("sign_out_button"),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("sign_out_button"),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = RubyAlert),
                 border = BorderStroke(1.dp, RubyAlert.copy(alpha = 0.6f))
             ) {
                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.sign_out), fontWeight = FontWeight.Bold)
+                Text(labels.signOut, fontWeight = FontWeight.Bold)
             }
         }
 
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth().testTag("app_version_footer_card"),
-                color = NavyDeep.copy(alpha = 0.75f),
+                modifier = Modifier.fillMaxWidth(),
+                color = ViolaNightDeep.copy(alpha = 0.8f),
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.35f))
+                border = BorderStroke(1.dp, MagentaNeon.copy(alpha = 0.4f))
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "ASHRAF CHAT • الإصدار ${BuildConfig.VERSION_NAME}",
+                        text = "${labels.appTitle} • v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelLarge,
                         color = GoldBright,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "غرف بـ 4 مايكات • موسيقى الغرف • إعلانات صاحب الغرفة • أذونات الملفات الآمنة",
+                        text = "عجلة الحظ • الروليت • إطارات الورود • منبه 24 ساعة",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SilverMuted
+                        color = PinkMuted
                     )
                 }
             }
@@ -729,8 +641,8 @@ fun ProfileAndSettingsScreen(
             account = account,
             isBusy = isBusy,
             onDismiss = { showEditDialog = false },
-            onSave = { name, user, bio, avatarKey, avatarUrl, bgKey, bgUrl ->
-                onUpdateProfile(name, user, bio, avatarKey, avatarUrl, bgKey, bgUrl)
+            onSave = { name, user, bio, aKey, aUrl, fKey, cKey, bgKey, bgUrl ->
+                onUpdateProfile(name, user, bio, aKey, aUrl, fKey, cKey, bgKey, bgUrl)
                 showEditDialog = false
             }
         )
@@ -748,6 +660,8 @@ fun ProfileAndSettingsScreen(
                     newBio,
                     account.avatarKey,
                     account.avatarUrl,
+                    account.avatarFrameKey,
+                    account.nameColorKey,
                     account.profileBgKey,
                     account.profileBgUrl
                 )
@@ -755,15 +669,107 @@ fun ProfileAndSettingsScreen(
             }
         )
     }
+
+    if (showPasswordDialog) {
+        UpdateAccountPasswordDialog(
+            hasPassword = account.passwordHash.isNotBlank(),
+            linkedContact = account.phoneNumber.ifBlank { account.email },
+            onDismiss = { showPasswordDialog = false },
+            onSave = { newPwd ->
+                onUpdatePassword(newPwd)
+                showPasswordDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun UpdateAccountPasswordDialog(
+    hasPassword: Boolean,
+    linkedContact: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var pwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ViolaNightDeep,
+        title = {
+            Text(
+                if (hasPassword) "تحديث كلمة مرور الحساب" else "تعيين كلمة مرور الحساب",
+                color = GoldBright
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "تُستخدم كلمة المرور لحفظ واسترجاع معلومات دخولك عند تسجيل الدخول للتطبيق.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PinkMuted
+                )
+                if (linkedContact.isNotBlank()) {
+                    Text(
+                        text = "المرتبط باسترجاع الحساب: $linkedContact",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldBright
+                    )
+                }
+                OutlinedTextField(
+                    value = pwd,
+                    onValueChange = { pwd = it.take(64) },
+                    label = { Text("كلمة المرور الجديدة (6 أحرف+)") },
+                    visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { visible = !visible }) {
+                            Icon(
+                                if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = "إظهار أو إخفاء كلمة المرور"
+                            )
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("update_password_input")
+                )
+                OutlinedTextField(
+                    value = confirmPwd,
+                    onValueChange = { confirmPwd = it.take(64) },
+                    label = { Text("تأكيد كلمة المرور الجديدة") },
+                    visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("update_confirm_password_input")
+                )
+                if (err != null) {
+                    Text(err ?: "", style = MaterialTheme.typography.labelSmall, color = RubyAlert)
+                }
+            }
+        },
+        confirmButton = {
+            GoldPrimaryButton(
+                text = "حفظ كلمة المرور",
+                onClick = {
+                    when {
+                        pwd.length < 6 -> err = "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل"
+                        pwd != confirmPwd -> err = "كلمتا المرور غير متطابقتين"
+                        else -> onSave(pwd)
+                    }
+                }
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        }
+    )
 }
 
 @Composable
 private fun ProfileStatPill(emoji: String, value: String, label: String) {
-    Surface(
-        color = NavyElevated.copy(alpha = 0.7f),
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, NavyBorder)
-    ) {
+    Surface(color = ViolaElevated.copy(alpha = 0.7f), shape = RoundedCornerShape(50), border = BorderStroke(1.dp, ViolaBorder)) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -771,7 +777,7 @@ private fun ProfileStatPill(emoji: String, value: String, label: String) {
         ) {
             Text(emoji, fontSize = 14.sp)
             Text(value, style = MaterialTheme.typography.labelLarge, color = GoldBright, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = SilverMuted)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = PinkMuted)
         }
     }
 }
@@ -779,61 +785,18 @@ private fun ProfileStatPill(emoji: String, value: String, label: String) {
 @Composable
 private fun BadgeShowcaseCard(badge: UserBadge) {
     Surface(
-        modifier = Modifier
-            .width(154.dp)
-            .alpha(if (badge.unlocked) 1f else 0.52f),
+        modifier = Modifier.width(150.dp).alpha(if (badge.unlocked) 1f else 0.55f),
         shape = RoundedCornerShape(16.dp),
-        color = if (badge.unlocked) NavyElevated else NavyDeep,
-        border = BorderStroke(
-            width = if (badge.unlocked) 1.3.dp else 1.dp,
-            color = if (badge.unlocked) GoldRoyal.copy(alpha = 0.75f) else NavyBorder
-        )
+        color = if (badge.unlocked) ViolaElevated else ViolaNightDeep,
+        border = BorderStroke(1.dp, if (badge.unlocked) GoldBright.copy(alpha = 0.7f) else ViolaBorder)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    modifier = Modifier.size(38.dp),
-                    shape = CircleShape,
-                    color = if (badge.unlocked) GoldSoft else NavySurface,
-                    border = BorderStroke(1.dp, if (badge.unlocked) GoldBright else NavyBorder)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(badge.emoji, fontSize = 19.sp)
-                    }
-                }
-                Surface(
-                    color = if (badge.unlocked) GoldRoyal.copy(alpha = 0.22f) else NavySurface,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = if (badge.unlocked) badge.tierLabel else "مقفل",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (badge.unlocked) GoldBright else SilverMuted,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(badge.emoji, fontSize = 22.sp)
+                Text(if (badge.unlocked) badge.tierLabel else "مقفل", style = MaterialTheme.typography.labelSmall, color = if (badge.unlocked) GoldBright else SilverMuted)
             }
-            Text(
-                text = badge.titleAr,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (badge.unlocked) GoldBright else WhiteCrisp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = badge.descriptionAr,
-                style = MaterialTheme.typography.labelSmall,
-                color = SilverMuted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(badge.titleAr, style = MaterialTheme.typography.titleSmall, color = if (badge.unlocked) GoldBright else WhiteCrisp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(badge.descriptionAr, style = MaterialTheme.typography.labelSmall, color = SilverMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -859,17 +822,11 @@ private fun SettingsActionRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, contentDescription = title, tint = if (highlight) GoldBright else GoldRoyal)
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (highlight) GoldBright else MaterialTheme.colorScheme.onBackground
-            )
+            Icon(icon, contentDescription = title, tint = if (highlight) GoldBright else PinkBlossom)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (highlight) GoldBright else MaterialTheme.colorScheme.onBackground)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (badgeText != null) {
-                Badge { Text(badgeText) }
-            }
+            if (badgeText != null) Badge { Text(badgeText) }
             Icon(Icons.Filled.ChevronLeft, contentDescription = null, tint = SilverMuted)
         }
     }
@@ -882,7 +839,7 @@ private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
@@ -897,6 +854,7 @@ private fun QuickEditBioDialog(
     var bioText by remember { mutableStateOf(initialBio) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = ViolaNightDeep,
         title = { Text("تعديل النبذة الشخصية", color = GoldBright) },
         text = {
             OutlinedTextField(
@@ -908,16 +866,9 @@ private fun QuickEditBioDialog(
             )
         },
         confirmButton = {
-            GoldPrimaryButton(
-                text = "حفظ النبذة",
-                loading = isBusy,
-                testTag = "quick_bio_save_button",
-                onClick = { onSave(bioText) }
-            )
+            GoldPrimaryButton(text = "حفظ النبذة", loading = isBusy, testTag = "quick_bio_save_button", onClick = { onSave(bioText) })
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }
 
@@ -926,7 +877,7 @@ private fun EditProfileDialog(
     account: UserAccount,
     isBusy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, String) -> Unit
+    onSave: (String, String, String, String, String, String, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -935,10 +886,24 @@ private fun EditProfileDialog(
     var bio by remember { mutableStateOf(account.bio) }
     var avatarKey by remember { mutableStateOf(account.avatarKey) }
     var avatarUrl by remember { mutableStateOf(account.avatarUrl) }
+    var avatarFrameKey by remember { mutableStateOf(account.avatarFrameKey) }
+    var nameColorKey by remember { mutableStateOf(account.nameColorKey) }
     var profileBgKey by remember { mutableStateOf(account.profileBgKey) }
     var profileBgUrl by remember { mutableStateOf(account.profileBgUrl) }
     var isEncodingMedia by remember { mutableStateOf(false) }
     var mediaError by remember { mutableStateOf<String?>(null) }
+
+    // 12-day Display Name lock check
+    val remainingLockDays = remember(account.lastNameChangeAt) {
+        val lastMs = account.lastNameChangeAt?.toDate()?.time ?: 0L
+        if (lastMs == 0L) 0L
+        else {
+            val twelveDaysMs = 12L * 86_400_000L
+            val elapsed = System.currentTimeMillis() - lastMs
+            if (elapsed < twelveDaysMs) ((twelveDaysMs - elapsed) / 86_400_000L) + 1L else 0L
+        }
+    }
+    val nameLocked = remainingLockDays > 0L
 
     val avatarPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -973,52 +938,52 @@ private fun EditProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تخصيص الملف الشخصي والخلفية", color = GoldBright) },
+        containerColor = ViolaNightDeep,
+        title = { Text("تخصيص الملف والإطارات والألوان", color = GoldBright) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Live Miniature Preview of Navy & Gold Backdrop
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(84.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, GoldRoyal.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                        .border(1.dp, MagentaNeon.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
                 ) {
-                    ProfileBackdropBanner(
-                        bgKey = profileBgKey,
-                        bgUrl = profileBgUrl,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    ProfileBackdropBanner(bgKey = profileBgKey, bgUrl = profileBgUrl, modifier = Modifier.fillMaxSize())
                     Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(10.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        AvatarView(avatarKey = avatarKey, avatarUrl = avatarUrl, size = 40.dp, hasGoldRing = true)
+                        AvatarView(avatarKey = avatarKey, avatarUrl = avatarUrl, size = 44.dp, frameKey = avatarFrameKey)
                         Text(
                             text = displayName.ifBlank { account.displayName },
                             style = MaterialTheme.typography.titleSmall,
-                            color = GoldBright
+                            color = nameColorFromKey(nameColorKey),
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
-                if (isEncodingMedia) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = GoldBright)
-                }
-                mediaError?.let { err ->
-                    Text(err, style = MaterialTheme.typography.bodySmall, color = RubyAlert)
-                }
+                if (isEncodingMedia) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = PinkBlossom)
+                mediaError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = RubyAlert) }
 
                 OutlinedTextField(
                     value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("الاسم الظاهر") },
+                    onValueChange = { if (!nameLocked) displayName = it },
+                    readOnly = nameLocked,
+                    label = { Text("الاسم الظاهر (تغيير كل 12 يوماً)") },
+                    supportingText = {
+                        if (nameLocked) {
+                            Text(
+                                text = "لا يمكنك تغيير اسمك. انتظر 12 يوماً (المتبقي $remainingLockDays يوم)",
+                                color = RubyAlert
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("edit_display_name_input")
                 )
@@ -1033,58 +998,77 @@ private fun EditProfileDialog(
                     value = bio,
                     onValueChange = { bio = it },
                     label = { Text("النبذة الشخصية") },
-                    maxLines = 3,
+                    maxLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("edit_bio_input")
                 )
 
-                Text("خلفية الملف الشخصي (كحلي وذهبي):", style = MaterialTheme.typography.labelLarge, color = GoldRoyal)
+                Text("لون اسمك داخل الغرف:", style = MaterialTheme.typography.labelLarge, color = PinkBlossom)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(NameColorPreset.entries) { preset ->
+                        FilterChip(
+                            selected = nameColorKey == preset.key,
+                            onClick = { nameColorKey = preset.key },
+                            label = {
+                                Text(
+                                    preset.arabicName,
+                                    color = Color(preset.colorHex),
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                    }
+                }
+
+                Text("إطار الورود للصورة:", style = MaterialTheme.typography.labelLarge, color = GoldBright)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AvatarFramePreset.entries) { preset ->
+                        FilterChip(
+                            selected = avatarFrameKey == preset.key,
+                            onClick = { avatarFrameKey = preset.key },
+                            label = { Text("${preset.emoji} ${preset.arabicName}", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                Text("خلفية الزهور والأناقة:", style = MaterialTheme.typography.labelLarge, color = GoldBright)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ProfileBgPreset.entries) { preset ->
                         FilterChip(
                             selected = profileBgKey == preset.key && profileBgUrl.isBlank(),
-                            onClick = {
-                                profileBgKey = preset.key
-                                profileBgUrl = ""
-                            },
+                            onClick = { profileBgKey = preset.key; profileBgUrl = "" },
                             label = { Text(preset.arabicName, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
                 OutlinedButton(
-                    onClick = {
-                        bgPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
+                    onClick = { bgPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     enabled = !isEncodingMedia,
-                    modifier = Modifier.fillMaxWidth().testTag("pick_profile_bg_button")
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Filled.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (profileBgUrl.isBlank()) "اختيار خلفية مخصصة من المعرض" else "تم حفظ الخلفية المختارة ✓")
+                    Text(if (profileBgUrl.isBlank()) "خلفية مخصصة من المعرض" else "تم حفظ الخلفية ✓")
                 }
 
-                Text("الصورة الشخصية:", style = MaterialTheme.typography.labelLarge, color = GoldRoyal)
+                Text("الصورة الشخصية:", style = MaterialTheme.typography.labelLarge, color = PinkBlossom)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(AvatarPreset.entries) { preset ->
                         FilterChip(
                             selected = avatarKey == preset.key && avatarUrl.isBlank(),
-                            onClick = {
-                                avatarKey = preset.key
-                                avatarUrl = ""
-                            },
+                            onClick = { avatarKey = preset.key; avatarUrl = "" },
                             label = { Text(preset.emoji, fontSize = 18.sp) }
                         )
                     }
                 }
                 OutlinedButton(
-                    onClick = {
-                        avatarPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
+                    onClick = { avatarPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     enabled = !isEncodingMedia,
                     modifier = Modifier.fillMaxWidth().testTag("pick_avatar_photo_button")
                 ) {
                     Icon(Icons.Filled.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (avatarUrl.isBlank()) "اختيار صورة شخصية من المعرض" else "تم تثبيت الصورة الشخصية ✓")
+                    Text(if (avatarUrl.isBlank()) "اختيار صورتك من المعرض (تثبيت دائم)" else "تم تثبيت الصورة الشخصية ✓")
                 }
             }
         },
@@ -1093,12 +1077,16 @@ private fun EditProfileDialog(
                 text = "حفظ",
                 loading = isBusy || isEncodingMedia,
                 testTag = "save_profile_button",
-                onClick = { onSave(displayName, username, bio, avatarKey, avatarUrl, profileBgKey, profileBgUrl) }
+                onClick = {
+                    onSave(
+                        if (nameLocked) account.displayName else displayName,
+                        username, bio, avatarKey, avatarUrl,
+                        avatarFrameKey, nameColorKey, profileBgKey, profileBgUrl
+                    )
+                }
             )
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }
 
@@ -1140,23 +1128,11 @@ fun NotificationsScreen(
                 items(notifications, key = { it.id }) { notif ->
                     LuxuryCard(
                         highlightGold = !notif.read,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { if (!notif.read) onMarkRead(notif.id) }
+                        modifier = Modifier.fillMaxWidth().clickable { if (!notif.read) onMarkRead(notif.id) }
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = notif.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = if (!notif.read) GoldBright else MaterialTheme.colorScheme.onBackground
-                            )
-                            if (!notif.read) {
-                                Badge { Text("جديد") }
-                            }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(notif.title, style = MaterialTheme.typography.titleSmall, color = if (!notif.read) GoldBright else MaterialTheme.colorScheme.onBackground)
+                            if (!notif.read) Badge { Text("جديد") }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(notif.body, style = MaterialTheme.typography.bodyMedium)

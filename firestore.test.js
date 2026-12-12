@@ -59,6 +59,9 @@ test("Unauthenticated user cannot read or write any collection", async () => {
       gems: 0,
       totalGemsEarned: 0,
       totalGemsSpent: 0,
+      points: 0,
+      totalPointsEarned: 0,
+      totalPointsSpent: 0,
       lastClaimDayIndex: 0,
       createdAt: new Date(Date.now() - 1000),
       updatedAt: new Date(Date.now() - 1000),
@@ -66,7 +69,7 @@ test("Unauthenticated user cannot read or write any collection", async () => {
   );
 });
 
-test("User registration rejects self-assigned OWNER role or initial gems, allows valid USER registration", async () => {
+test("User registration rejects self-assigned OWNER role or initial gems/points, allows valid USER registration", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
   const now = new Date(Date.now() - 1000);
 
@@ -89,7 +92,7 @@ test("User registration rejects self-assigned OWNER role or initial gems, allows
     })
   );
 
-  // Reject starting with free gems
+  // Reject starting with free gems or free points
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
@@ -102,6 +105,26 @@ test("User registration rejects self-assigned OWNER role or initial gems, allows
       gems: 999999,
       totalGemsEarned: 0,
       totalGemsSpent: 0,
+      lastClaimDayIndex: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice",
+      username: "alice",
+      role: "USER",
+      banned: false,
+      online: true,
+      gems: 0,
+      totalGemsEarned: 0,
+      totalGemsSpent: 0,
+      points: 50000,
+      totalPointsEarned: 0,
+      totalPointsSpent: 0,
       lastClaimDayIndex: 0,
       createdAt: now,
       updatedAt: now,
@@ -121,6 +144,9 @@ test("User registration rejects self-assigned OWNER role or initial gems, allows
       gems: 0,
       totalGemsEarned: 0,
       totalGemsSpent: 0,
+      points: 0,
+      totalPointsEarned: 0,
+      totalPointsSpent: 0,
       lastClaimDayIndex: 0,
       createdAt: now,
       updatedAt: now,
@@ -155,7 +181,7 @@ test("Email spoofing with email_verified=false cannot impersonate OWNER", async 
   );
 });
 
-test("Daily reward enforces 300 gems for user and 100,000 for verified OWNER, once per Baghdad day", async () => {
+test("Daily reward enforces 20,000 gems + 20,000 points for user and 100,000 + 100,000 for verified OWNER, once per Baghdad day", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
   const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: "sayhgf8@gmail.com", email_verified: true }).firestore();
   const now = new Date(Date.now() - 2000);
@@ -173,6 +199,9 @@ test("Daily reward enforces 300 gems for user and 100,000 for verified OWNER, on
       gems: 0,
       totalGemsEarned: 0,
       totalGemsSpent: 0,
+      points: 0,
+      totalPointsEarned: 0,
+      totalPointsSpent: 0,
       lastClaimDayIndex: 0,
       createdAt: now,
       updatedAt: now,
@@ -184,17 +213,21 @@ test("Daily reward enforces 300 gems for user and 100,000 for verified OWNER, on
     aliceDb.collection("users").doc(ALICE_UID).update({
       gems: 100000,
       totalGemsEarned: 100000,
+      points: 100000,
+      totalPointsEarned: 100000,
       lastClaimDayIndex: todayIndex,
       lastClaimAt: new Date(Date.now() - 500),
       updatedAt: new Date(Date.now() - 500),
     })
   );
 
-  // Valid 300 gem daily claim
+  // Valid 20,000 gems + 20,000 points daily claim
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      gems: 300,
-      totalGemsEarned: 300,
+      gems: 20000,
+      totalGemsEarned: 20000,
+      points: 20000,
+      totalPointsEarned: 20000,
       lastClaimDayIndex: todayIndex,
       lastClaimAt: new Date(Date.now() - 500),
       updatedAt: new Date(Date.now() - 500),
@@ -204,15 +237,17 @@ test("Daily reward enforces 300 gems for user and 100,000 for verified OWNER, on
   // Reject duplicate claim on the same Baghdad day
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      gems: 600,
-      totalGemsEarned: 600,
+      gems: 40000,
+      totalGemsEarned: 40000,
+      points: 40000,
+      totalPointsEarned: 40000,
       lastClaimDayIndex: todayIndex,
       lastClaimAt: new Date(Date.now() - 200),
       updatedAt: new Date(Date.now() - 200),
     })
   );
 
-  // Verified Owner registration and 100,000 daily claim
+  // Verified Owner registration and 100,000 gems + 100,000 points daily claim
   await assertSucceeds(
     ownerDb.collection("users").doc(OWNER_UID).set({
       userId: OWNER_UID,
@@ -225,6 +260,9 @@ test("Daily reward enforces 300 gems for user and 100,000 for verified OWNER, on
       gems: 0,
       totalGemsEarned: 0,
       totalGemsSpent: 0,
+      points: 0,
+      totalPointsEarned: 0,
+      totalPointsSpent: 0,
       lastClaimDayIndex: 0,
       createdAt: now,
       updatedAt: now,
@@ -235,11 +273,264 @@ test("Daily reward enforces 300 gems for user and 100,000 for verified OWNER, on
     ownerDb.collection("users").doc(OWNER_UID).update({
       gems: 100000,
       totalGemsEarned: 100000,
+      points: 100000,
+      totalPointsEarned: 100000,
       lastClaimDayIndex: todayIndex,
       lastClaimAt: new Date(Date.now() - 500),
       updatedAt: new Date(Date.now() - 500),
     })
   );
+});
+
+test("Referral codes reserve code '1' for OWNER and block hijack during registration completion", async () => {
+  const now = new Date(Date.now() - 2000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: "sayhgf8@gmail.com", email_verified: true }).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice",
+      username: "alice",
+      role: "USER",
+      banned: false,
+      online: true,
+      gems: 0,
+      totalGemsEarned: 0,
+      totalGemsSpent: 0,
+      points: 0,
+      totalPointsEarned: 0,
+      totalPointsSpent: 0,
+      lastClaimDayIndex: 0,
+      registrationCompleted: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Regular user cannot reserve referral code '1'
+  await assertFails(
+    aliceDb.collection("referral_codes").doc("1").set({
+      code: "1",
+      ownerUid: ALICE_UID,
+      displayName: "Alice",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      referralCode: "1",
+      registrationCompleted: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Verified OWNER CAN claim referral code '1'
+  await assertSucceeds(
+    ownerDb.collection("referral_codes").doc("1").set({
+      code: "1",
+      ownerUid: OWNER_UID,
+      displayName: "Viola Owner",
+      createdAt: now,
+    })
+  );
+
+  // Alice CANNOT complete registration without owner referral code '1'
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice Viola",
+      username: "alice_viola",
+      email: "alice@example.com",
+      phoneNumber: "+9647700000001",
+      countryCode: "+964",
+      referralCode: "0803946",
+      referredByCode: "999",
+      passwordHash: "salt1234:hash5678",
+      registrationCompleted: true,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Alice CAN complete registration with a unique 7-digit code, owner referral code '1', and salted passwordHash
+  await assertSucceeds(
+    aliceDb.collection("referral_codes").doc("0803946").set({
+      code: "0803946",
+      ownerUid: ALICE_UID,
+      displayName: "Alice",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice Viola",
+      username: "alice_viola",
+      email: "alice@example.com",
+      phoneNumber: "+9647700000001",
+      countryCode: "+964",
+      referralCode: "0803946",
+      referredByCode: "1",
+      passwordHash: "salt1234:hash5678",
+      registrationCompleted: true,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Bob cannot overwrite Alice's referral code entry
+  await assertFails(
+    bobDb.collection("referral_codes").doc("0803946").set({
+      code: "0803946",
+      ownerUid: BOB_UID,
+      displayName: "Bob",
+      createdAt: new Date(Date.now() - 100),
+    })
+  );
+});
+
+test("12-day Display Name lock blocks changing displayName twice inside 12 days", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice",
+      username: "alice",
+      role: "USER",
+      banned: false,
+      online: true,
+      gems: 0,
+      totalGemsEarned: 0,
+      totalGemsSpent: 0,
+      lastClaimDayIndex: 0,
+      lastNameChangeAt: twoDaysAgo,
+      createdAt: twoDaysAgo,
+      updatedAt: twoDaysAgo,
+    })
+  );
+
+  // Changing displayName within 12 days must FAIL
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice New",
+      lastNameChangeAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Updating settings/privacy/bio WITHOUT changing displayName succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      disableFriendRequests: true,
+      hideProfileInfo: true,
+      vibrationEnabled: false,
+      updatedAt: now,
+    })
+  );
+});
+
+test("Friend requests respect disableFriendRequests privacy and allow deleting after contact, while DMs support gallery photos", async () => {
+  const now = new Date(Date.now() - 4000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("public_profiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      username: "alice",
+      referralCode: "1112223",
+      role: "USER",
+      online: true,
+      banned: false,
+      discoverable: true,
+      disableFriendRequests: false,
+      hideProfileInfo: false,
+      giftsReceivedCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("public_profiles").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Bob",
+      username: "bob",
+      referralCode: "4445556",
+      role: "USER",
+      online: true,
+      banned: false,
+      discoverable: true,
+      disableFriendRequests: true,
+      hideProfileInfo: true,
+      giftsReceivedCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
+
+  // Alice cannot send friend request to Bob because Bob has disableFriendRequests = true
+  await assertFails(
+    aliceDb.collection("friend_requests").doc("req_to_bob").set({
+      fromUid: ALICE_UID,
+      toUid: BOB_UID,
+      fromName: "Alice",
+      fromUsername: "alice",
+      fromReferralCode: "1112223",
+      status: "PENDING",
+      createdAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Bob CAN send friend request to Alice (Alice has disableFriendRequests = false)
+  await assertSucceeds(
+    bobDb.collection("friend_requests").doc("req_to_alice").set({
+      fromUid: BOB_UID,
+      toUid: ALICE_UID,
+      fromName: "Bob",
+      fromUsername: "bob",
+      fromReferralCode: "4445556",
+      status: "PENDING",
+      createdAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Alice marks request as CONTACTED and deletes it after contacting
+  await assertSucceeds(
+    aliceDb.collection("friend_requests").doc("req_to_alice").update({
+      status: "CONTACTED",
+    })
+  );
+  await assertSucceeds(aliceDb.collection("friend_requests").doc("req_to_alice").delete());
+
+  // Direct chat thread + gallery Base64 image message
+  const threadId = `${ALICE_UID}_${BOB_UID}`;
+  const msgTime = new Date(Date.now() - 200);
+  await assertSucceeds(
+    aliceDb.collection("dm_threads").doc(threadId).set({
+      participantIds: [ALICE_UID, BOB_UID],
+      lastMessage: "صورة جديدة",
+      updatedAt: msgTime,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("dm_threads").doc(threadId).collection("messages").doc("dm_1").set({
+      threadId,
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      recipientId: BOB_UID,
+      text: "",
+      imageUrl: "data:image/jpeg;base64," + "A".repeat(25000),
+      createdAt: msgTime,
+    })
+  );
+
+  // Charlie (3rd party) cannot read Alice & Bob's DM thread or message
+  await assertFails(charlieDb.collection("dm_threads").doc(threadId).get());
+  await assertFails(charlieDb.collection("dm_threads").doc(threadId).collection("messages").doc("dm_1").get());
 });
 
 test("Room creation requires 50,000 gems atomic deduction for regular users and protects OWNER from room mods", async () => {
@@ -250,7 +541,7 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
       ownerUid: OWNER_UID,
       roomCreationCost: 50000,
       ownerDailyReward: 100000,
-      userDailyReward: 300,
+      userDailyReward: 20000,
       maintenanceMode: false,
       publicConfig: true,
       updatedAt: now,
@@ -266,6 +557,9 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
       gems: 100000,
       totalGemsEarned: 100000,
       totalGemsSpent: 0,
+      points: 100000,
+      totalPointsEarned: 100000,
+      totalPointsSpent: 0,
       lastClaimDayIndex: 1,
       createdAt: now,
       updatedAt: now,
@@ -281,6 +575,9 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
       gems: 55000,
       totalGemsEarned: 55000,
       totalGemsSpent: 0,
+      points: 20000,
+      totalPointsEarned: 20000,
+      totalPointsSpent: 0,
       lastClaimDayIndex: 1,
       createdAt: now,
       updatedAt: now,
@@ -292,9 +589,10 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
   // Reject creating room without paying 50,000 gems
   await assertFails(
     aliceDb.collection("rooms").doc("room_free").set({
+      roomCode: "4599",
       name: "Free Room",
       description: "Attempt",
-      coverKey: "navy_gold",
+      coverKey: "roses_glam",
       creatorId: ALICE_UID,
       creatorName: "Alice",
       active: true,
@@ -317,9 +615,10 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
     updatedAt: new Date(Date.now() - 500),
   });
   batch.set(aliceDb.collection("rooms").doc("room_paid"), {
+    roomCode: "4599",
     name: "مجلس النخبة",
     description: "غرفة دردشة صوتية",
-    coverKey: "navy_gold",
+    coverKey: "roses_glam",
     creatorId: ALICE_UID,
     creatorName: "Alice",
     active: true,
@@ -348,7 +647,7 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
     })
   );
 
-  // Regular user cannot mute another user's mic seat; owner/mod cannot mute owner's seat
+  // Regular user cannot mute another user's mic seat
   const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
   await assertSucceeds(
     bobDb.collection("rooms").doc("room_paid").collection("mic_seats").doc("0").set({
@@ -364,7 +663,6 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
     })
   );
 
-  // Another regular user (say Charlie) cannot kick Bob off seat 0
   const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
   await assertFails(
     charlieDb.collection("rooms").doc("room_paid").collection("mic_seats").doc("0").update({
@@ -439,7 +737,126 @@ test("Room creation requires 50,000 gems atomic deduction for regular users and 
   );
 });
 
-test("Atomic gift transfer validates exact catalog prices and prevents unauthorized balance changes", async () => {
+test("Room Roulette and Points-based Global Gift broadcast validate atomically", async () => {
+  const now = new Date(Date.now() - 5000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice",
+      username: "alice",
+      role: "USER",
+      banned: false,
+      online: true,
+      gems: 1000,
+      totalGemsEarned: 1000,
+      totalGemsSpent: 0,
+      points: 20000,
+      totalPointsEarned: 20000,
+      totalPointsSpent: 0,
+      lastClaimDayIndex: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("public_profiles").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Bob",
+      username: "bob",
+      role: "USER",
+      online: true,
+      banned: false,
+      discoverable: true,
+      giftsReceivedCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("rooms").doc("room_roulette").set({
+      roomCode: "4599",
+      name: "غرفة الروليت",
+      description: "تحدي فيولا",
+      coverKey: "violet_beauty",
+      creatorId: BOB_UID,
+      creatorName: "Bob",
+      active: true,
+      locked: false,
+      micsLocked: false,
+      memberCount: 4,
+      moderatorIds: [BOB_UID],
+      bannedUserIds: [],
+      mutedUserIds: [],
+      roomOwnerEarnings: 0,
+      appOwnerProfit: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const txTime = new Date(Date.now() - 300);
+
+  // Alice joins 4-player room roulette with 1000 points and finishes 4th slot with 10% room / 40% owner cuts
+  const rBatch = aliceDb.batch();
+  rBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    points: 19000,
+    totalPointsSpent: 1000,
+    updatedAt: txTime,
+  });
+  rBatch.set(aliceDb.collection("rooms").doc("room_roulette").collection("roulette").doc("current"), {
+    roomId: "room_roulette",
+    roundId: 1,
+    status: "FINISHED",
+    entryPoints: 1000,
+    winnerPrizePoints: 3600,
+    participants: ["u1:A", "u2:B", "u3:C", `${ALICE_UID}:Alice`],
+    winnerUid: ALICE_UID,
+    winnerName: "Alice",
+    winnerPrizeClaimed: false,
+    updatedByUid: ALICE_UID,
+    updatedAt: txTime,
+  });
+  rBatch.update(aliceDb.collection("rooms").doc("room_roulette"), {
+    roomOwnerEarnings: 100,
+    appOwnerProfit: 400,
+    updatedAt: txTime,
+  });
+  await assertSucceeds(rBatch.commit());
+
+  // Alice sends FALCON gift for 5000 POINTS + broadcasts global_gift_events
+  const gBatch = aliceDb.batch();
+  gBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    points: 14000,
+    totalPointsSpent: 6000,
+    updatedAt: new Date(Date.now() - 100),
+  });
+  gBatch.set(aliceDb.collection("users").doc(BOB_UID).collection("received_gifts").doc("gift_falcon_1"), {
+    recipientId: BOB_UID,
+    senderId: ALICE_UID,
+    senderName: "Alice",
+    roomId: "room_roulette",
+    roomName: "غرفة الروليت",
+    giftKey: "FALCON",
+    giftName: "الصقر الملكي",
+    cost: 5000,
+    currency: "POINTS",
+    createdAt: new Date(Date.now() - 100),
+  });
+  gBatch.set(aliceDb.collection("global_gift_events").doc("global_1"), {
+    senderId: ALICE_UID,
+    senderName: "Alice",
+    recipientName: "Bob",
+    roomId: "room_roulette",
+    roomName: "غرفة الروليت",
+    giftKey: "FALCON",
+    giftName: "الصقر الملكي",
+    cost: 5000,
+    currency: "POINTS",
+    createdAt: new Date(Date.now() - 100),
+  });
+  await assertSucceeds(gBatch.commit());
+});
+
+test("Atomic Gem gift transfer validates exact catalog prices and prevents unauthorized balance changes", async () => {
   const now = new Date(Date.now() - 5000);
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -511,6 +928,7 @@ test("Atomic gift transfer validates exact catalog prices and prevents unauthori
     userId: ALICE_UID,
     txType: "GIFT_SENT",
     amount: -500,
+    currency: "GEMS",
     title: "إرسال 👑 التاج إلى Bob",
     relatedUserId: BOB_UID,
     relatedRoomId: "room_gift",
@@ -525,6 +943,7 @@ test("Atomic gift transfer validates exact catalog prices and prevents unauthori
     giftKey: "CROWN",
     giftName: "التاج",
     cost: 500,
+    currency: "GEMS",
     createdAt: txTime,
   });
   batch.update(aliceDb.collection("public_profiles").doc(BOB_UID), {
@@ -602,7 +1021,7 @@ test("Support tickets enforce private access and allow OWNER replies + notificat
   await assertSucceeds(batch.commit());
 });
 
-test("Profile customization (bio, navy/gold backdrop), FCM token, and notification preferences enforce owner-only self-updates", async () => {
+test("Profile customization (bio, rose frames, name color, FCM token) enforces owner-only self-updates", async () => {
   const now = new Date(Date.now() - 3000);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore();
@@ -615,7 +1034,9 @@ test("Profile customization (bio, navy/gold backdrop), FCM token, and notificati
       username: "alice",
       bio: "مرحباً",
       avatarKey: "crown_gold",
-      profileBgKey: "royal_navy_gold",
+      avatarFrameKey: "rose_pink",
+      nameColorKey: "pink",
+      profileBgKey: "roses_glam",
       profileBgUrl: "",
       fcmToken: "",
       role: "USER",
@@ -636,7 +1057,9 @@ test("Profile customization (bio, navy/gold backdrop), FCM token, and notificati
       username: "alice",
       bio: "مرحباً",
       avatarKey: "crown_gold",
-      profileBgKey: "royal_navy_gold",
+      avatarFrameKey: "rose_pink",
+      nameColorKey: "pink",
+      profileBgKey: "roses_glam",
       profileBgUrl: "",
       role: "USER",
       online: true,
@@ -648,12 +1071,14 @@ test("Profile customization (bio, navy/gold backdrop), FCM token, and notificati
     })
   );
 
-  // Alice can update her bio, profileBgKey, FCM token, and notification preferences
+  // Alice can update her bio, frame, nameColorKey, profileBgKey, FCM token, and preferences
   const updTime = new Date(Date.now() - 500);
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      bio: "نبذة محدثة في أشرف شات",
-      profileBgKey: "navy_geometric",
+      bio: "نبذة محدثة في فيولا لايف",
+      avatarFrameKey: "purple_flower",
+      nameColorKey: "violet",
+      profileBgKey: "violet_beauty",
       fcmToken: "sample_fcm_token_xyz_123",
       notifyMessages: false,
       notifyGifts: true,
@@ -663,8 +1088,10 @@ test("Profile customization (bio, navy/gold backdrop), FCM token, and notificati
   );
   await assertSucceeds(
     aliceDb.collection("public_profiles").doc(ALICE_UID).update({
-      bio: "نبذة محدثة في أشرف شات",
-      profileBgKey: "navy_geometric",
+      bio: "نبذة محدثة في فيولا لايف",
+      avatarFrameKey: "purple_flower",
+      nameColorKey: "violet",
+      profileBgKey: "violet_beauty",
       updatedAt: updTime,
     })
   );
@@ -757,4 +1184,3 @@ test("Persistent Base64 profile avatar/background URLs within size caps succeed 
     })
   );
 });
-

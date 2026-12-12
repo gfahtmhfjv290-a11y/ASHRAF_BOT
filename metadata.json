@@ -1,6 +1,6 @@
 {
-  "name": "Ashraf Chat",
-  "description": "تطبيق دردشة اجتماعية صوتية ونصية متكامل باللغة العربية مع غرف عامة، مقاعد صوتية، جواهر وهدايا، ولوحة تحكم المالك.",
+  "name": "فيولا لايف",
+  "description": "تطبيق فيولا لايف (Viola Live) للدردشة الصوتية المباشرة والغرف البنفسجية والروليت وعجلة الحظ ونظام الإحالات والهدايا المتحركة.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

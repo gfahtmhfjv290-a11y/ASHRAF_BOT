@@ -34,39 +34,90 @@ enum class RoomRole(val arabicLabel: String) {
     }
 }
 
+enum class GiftCurrency { POINTS, GEMS }
+
+enum class GiftMotionType { FLOAT, FLY_BIRD, DRIVE_CAR, BURST }
+
 enum class GiftCatalogItem(
     val key: String,
     val arabicName: String,
     val emoji: String,
-    val priceGems: Long,
-    val descriptionAr: String
+    val price: Long,
+    val currency: GiftCurrency,
+    val descriptionAr: String,
+    val motionType: GiftMotionType = GiftMotionType.FLOAT,
+    val isGlobalBroadcast: Boolean = false
 ) {
-    ROSE("ROSE", "الوردة", "🌹", 10L, "تحية رقيقة وبداية أنيقة"),
-    HEART("HEART", "القلب", "❤️", 50L, "تعبير دافئ عن التقدير"),
-    DIAMOND("DIAMOND", "الألماسة", "💎", 100L, "بريق فاخر للأصدقاء المميزين"),
-    CROWN("CROWN", "التاج", "👑", 500L, "إهداء ملكي رفيع المستوى"),
-    TROPHY("TROPHY", "الكأس", "🏆", 1000L, "تكريم الأبطال ونجوم المجلس"),
-    CAR("CAR", "السيارة", "🚗", 5000L, "أفخم هدية استعراضية في الغرفة");
+    // Points Gifts (Requested: valuable animated gifts like Car, Bird, Falcon sent with Points + global room broadcast)
+    BOUQUET("BOUQUET", "باقة ورد وردية", "💐", 300L, GiftCurrency.POINTS, "باقة زهور أرجوانية ناعمة", GiftMotionType.FLOAT, false),
+    DOVE_BIRD("DOVE_BIRD", "الطائر الساحر", "🕊️", 800L, GiftCurrency.POINTS, "يطير في الغرفة ويظهر للجميع", GiftMotionType.FLY_BIRD, true),
+    PURPLE_GEM("PURPLE_GEM", "ماسة البنفسج", "🔮", 1500L, GiftCurrency.POINTS, "بريق أرجواني ساحر", GiftMotionType.BURST, false),
+    FALCON("FALCON", "الصقر الملكي", "🦅", 2500L, GiftCurrency.POINTS, "صقر يحلّق في كل الغرف", GiftMotionType.FLY_BIRD, true),
+    SUPER_CAR("SUPER_CAR", "السيارة الفاخرة", "🏎️", 5000L, GiftCurrency.POINTS, "سيارة سباق تتحرك وتظهر بكل الغرف", GiftMotionType.DRIVE_CAR, true),
+    ROYAL_CASTLE("ROYAL_CASTLE", "القصر البنفسجي", "🏰", 10000L, GiftCurrency.POINTS, "أفخم قصر إهداء عبر كل الغرف", GiftMotionType.BURST, true),
+
+    // Gems Gifts (Classic & VIP Gems Gifts)
+    ROSE("ROSE", "الوردة", "🌹", 10L, GiftCurrency.GEMS, "تحية رقيقة وبداية أنيقة", GiftMotionType.FLOAT, false),
+    HEART("HEART", "القلب", "❤️", 50L, GiftCurrency.GEMS, "تعبير دافئ عن التقدير", GiftMotionType.FLOAT, false),
+    DIAMOND("DIAMOND", "الألماسة", "💎", 100L, GiftCurrency.GEMS, "بريق فاخر للأصدقاء المميزين", GiftMotionType.BURST, false),
+    CROWN("CROWN", "التاج", "👑", 500L, GiftCurrency.GEMS, "إهداء ملكي رفيع المستوى", GiftMotionType.BURST, true),
+    TROPHY("TROPHY", "الكأس", "🏆", 1000L, GiftCurrency.GEMS, "تكريم الأبطال ونجوم المجلس", GiftMotionType.BURST, true),
+    CAR("CAR", "سيارة VIP", "🚗", 5000L, GiftCurrency.GEMS, "سيارة ذهبية عابرة للغرف", GiftMotionType.DRIVE_CAR, true);
 
     companion object {
         fun fromKey(key: String?): GiftCatalogItem =
-            entries.firstOrNull { it.key == key } ?: ROSE
+            entries.firstOrNull { it.key == key } ?: BOUQUET
     }
 }
 
 enum class AvatarPreset(val key: String, val label: String, val emoji: String) {
-    CROWN_GOLD("crown_gold", "التاج الذهبي", "👑"),
+    CROWN_GOLD("crown_gold", "التاج الملكي", "👑"),
+    ROSE_PURPLE("rose_purple", "الوردة البنفسجية", "🪻"),
     FALCON("falcon", "الصقر", "🦅"),
-    CRESCENT("crescent", "الهلال", "🌙"),
+    BUTTERFLY("butterfly", "الفراشة", "🦋"),
     DIAMOND("diamond", "الألماسة", "💎"),
-    LION("lion", "الأسد", "🦁"),
-    STAR("star", "النجم", "⭐")
+    PINK_HEART("pink_heart", "القلب الوردي", "💖")
+}
+
+enum class AvatarFramePreset(val key: String, val arabicName: String, val emoji: String) {
+    PURPLE_ROSES("purple_roses", "إطار الورود البنفسجية", "🪻"),
+    PINK_BLOSSOM("pink_blossom", "إطار الزهر الوردي", "🌸"),
+    ROYAL_CROWN("royal_crown", "الإطار الملكي الذهبي", "👑"),
+    NEON_HEART("neon_heart", "إطار النيون الوردي", "💖"),
+    NONE("none", "بدون إطار", "⭕");
+
+    companion object {
+        fun fromKey(key: String?): AvatarFramePreset =
+            entries.firstOrNull { it.key == key } ?: PURPLE_ROSES
+    }
+}
+
+enum class NameColorPreset(val key: String, val arabicName: String, val colorHex: Long) {
+    PINK("pink", "وردي ساحر", 0xFFF472B6),
+    PURPLE("purple", "بنفسجي ملكي", 0xFFC084FC),
+    GOLD("gold", "ذهبي لامع", 0xFFFFE082),
+    CYAN("cyan", "أزرق سماوي", 0xFF67E8F9),
+    ROSE("rose", "أحمر قرمزي", 0xFFFB7185),
+    WHITE("white", "أبيض نقي", 0xFFFAF5FF);
+
+    companion object {
+        fun fromKey(key: String?): NameColorPreset =
+            entries.firstOrNull { it.key == key } ?: PINK
+    }
 }
 
 enum class RoomCoverPreset(val key: String, val arabicName: String) {
+    ROSES_GARDEN("roses_garden", "حديقة الورود"),
+    VIOLET_PRINCESS("violet_princess", "إطلالة البنفسج"),
+    PINK_PETALS("pink_petals", "بتلات الزهور"),
     MAJLIS("majlis", "المجلس الملكي"),
     VIP("vip", "صالة VIP"),
-    BAGHDAD_NIGHT("baghdad_night", "ليالي بغداد")
+    BAGHDAD_NIGHT("baghdad_night", "ليالي السهر");
+
+    companion object {
+        fun fromKey(key: String?): RoomCoverPreset =
+            entries.firstOrNull { it.key == key } ?: ROSES_GARDEN
+    }
 }
 
 enum class RoomMusicPreset(
@@ -75,6 +126,7 @@ enum class RoomMusicPreset(
     val subtitleAr: String,
     val baseFreqHz: Double
 ) {
+    VIOLET_CHILL("violet_chill", "نغمات فيولا الهادئة", "موسيقى بنفسجية ناعمة للغرف", 246.94),
     BAGHDAD_CALM("baghdad_calm", "أوتار بغداد الهادئة", "مقام هادئ وأجواء دافئة", 220.0),
     ROYAL_MAJLIS("royal_majlis", "موسيقى المجلس الملكي", "إيقاع عربي فخم للمجالس", 261.63),
     NIGHT_LOUNGE("night_lounge", "ليالي الفخامة", "ألحان ليلية هادئة للدردشة", 196.0);
@@ -86,16 +138,33 @@ enum class RoomMusicPreset(
 }
 
 enum class ProfileBgPreset(val key: String, val arabicName: String, val subtitleAr: String) {
-    ROYAL_NAVY_GOLD("royal_navy_gold", "الشعار الملكي الذهبي", "كحلي عميق مع زخارف ذهبية"),
-    NAVY_GEOMETRIC("navy_geometric", "هندسة النخبة", "تدرج كحلي مع خطوط ذهبية"),
-    MAJLIS_HALL("majlis_hall", "قاعة المجلس", "فخامة عربية أصيلة"),
-    VIP_PALACE("vip_palace", "جناح VIP", "إضاءة ذهبية فاخرة"),
-    BAGHDAD_NIGHTS("baghdad_nights", "ليالي بغداد", "أجواء ليلية ساحرة");
+    VIOLET_ROSES("violet_roses", "زهور البنفسج", "باقة ورد بنفسجية وذهبية ساحرة"),
+    VIOLET_BEAUTY("violet_beauty", "أزهار الكرز", "إطلالة وردية حالمة مع أضواء النيون"),
+    ROYAL_NAVY_GOLD("royal_navy_gold", "الشعار البنفسجي الملكي", "بنفسجي عميق مع تاج الألماس"),
+    NAVY_GEOMETRIC("navy_geometric", "هندسة فيولا", "تدرج أرجواني مع خطوط ذهبية"),
+    VIP_PALACE("vip_palace", "جناح VIP", "إضاءة احتفالية فاخرة"),
+    BAGHDAD_NIGHTS("baghdad_nights", "ليالي السهر", "أجواء ليلية ساحرة");
 
     companion object {
         fun fromKey(key: String?): ProfileBgPreset =
-            entries.firstOrNull { it.key == key } ?: ROYAL_NAVY_GOLD
+            entries.firstOrNull { it.key == key } ?: VIOLET_ROSES
     }
+}
+
+data class RouletteTier(
+    val entryPoints: Long,
+    val winnerPrizePoints: Long,
+    val labelAr: String
+)
+
+object RouletteCatalog {
+    val tiers = listOf(
+        RouletteTier(1_000L, 3_600L, "جولة 1,000 ← ربح 3,600"),
+        RouletteTier(2_000L, 8_000L, "جولة 2,000 ← ربح 8,000"),
+        RouletteTier(3_000L, 10_800L, "جولة 3,000 ← ربح 10,800"),
+        RouletteTier(10_000L, 36_000L, "جولة 10,000 ← ربح 36,000"),
+        RouletteTier(50_000L, 100_000L, "جولة 50,000 ← ربح 100,000")
+    )
 }
 
 data class UserBadge(
@@ -118,15 +187,15 @@ fun computeUserBadges(
             id = "founder_owner",
             emoji = "👑",
             titleAr = "وسام المالك المؤسس",
-            descriptionAr = "الوسام السيادي الأعلى لمالك ASHRAF CHAT",
+            descriptionAr = "كود #1 السيادي الحصري لمالك فيولا لايف",
             unlocked = account.parsedRole == UserRole.OWNER,
-            tierLabel = if (account.parsedRole == UserRole.OWNER) "سيادي" else "حصري للمالك"
+            tierLabel = if (account.parsedRole == UserRole.OWNER) "سيادي #1" else "حصري للمالك"
         ),
         UserBadge(
             id = "trusted_mod",
             emoji = "🛡️",
             titleAr = "وسام القيادة والإشراف",
-            descriptionAr = "يُمنح للمالك والمشرفين المعتمدين في المجتمع",
+            descriptionAr = "يُمنح للمالك والمشرفين المعتمدين",
             unlocked = account.parsedRole == UserRole.OWNER || account.parsedRole == UserRole.MODERATOR,
             tierLabel = if (account.parsedRole != UserRole.USER) "مفعّل" else "إداري"
         ),
@@ -134,15 +203,15 @@ fun computeUserBadges(
             id = "vip_wealth",
             emoji = "💎",
             titleAr = "ثري النخبة",
-            descriptionAr = "الوصول إلى 50,000 جوهرة أو أكثر في الرصيد أو الأرباح",
-            unlocked = account.gems >= 50_000L || account.totalGemsEarned >= 50_000L,
-            tierLabel = if (account.totalGemsEarned >= 100_000L) "ماسي" else "ذهبي"
+            descriptionAr = "الوصول إلى 50,000 نقطة أو جوهرة",
+            unlocked = account.gems >= 50_000L || account.points >= 50_000L,
+            tierLabel = if (account.totalPointsEarned >= 100_000L) "ماسي" else "بنفسجي"
         ),
         UserBadge(
             id = "gift_star",
             emoji = "🏆",
             titleAr = "نجم الغرف والهدايا",
-            descriptionAr = "تلقي هدية فاخرة واحدة على الأقل داخل الغرف",
+            descriptionAr = "تلقي هدية فاخرة داخل الغرف",
             unlocked = receivedGifts.isNotEmpty(),
             tierLabel = when {
                 receivedGifts.size >= 10 || totalGiftValue >= 5000L -> "أسطوري"
@@ -152,26 +221,18 @@ fun computeUserBadges(
             }
         ),
         UserBadge(
-            id = "generous_giver",
-            emoji = "🚗",
-            titleAr = "كريم العطاء",
-            descriptionAr = "إرسال هدايا أو إنشاء غرف بقيمة 100 جوهرة فأكثر",
-            unlocked = account.totalGemsSpent >= 100L,
-            tierLabel = if (account.totalGemsSpent >= 50_000L) "ملكي" else "سخي"
-        ),
-        UserBadge(
             id = "social_circle",
             emoji = "🤝",
             titleAr = "محبوب المجتمع",
-            descriptionAr = "إضافة صديق واحد أو أكثر إلى قائمة الأصدقاء",
+            descriptionAr = "إضافة صديق واحد أو أكثر",
             unlocked = friendsCount >= 1,
             tierLabel = if (friendsCount >= 5) "شعبية عالية" else "$friendsCount أصدقاء"
         ),
         UserBadge(
             id = "daily_loyal",
-            emoji = "🌙",
-            titleAr = "حضور بغداد اليومي",
-            descriptionAr = "استلام المكافأة اليومية بتوقيت بغداد",
+            emoji = "🪻",
+            titleAr = "حضور فيولا اليومي",
+            descriptionAr = "استلام مكافأة النقاط والجواهر اليومية",
             unlocked = account.lastClaimDayIndex > 0L,
             tierLabel = if (account.lastClaimDayIndex > 0L) "نشط" else "بانتظار المطالبة"
         )
@@ -184,12 +245,20 @@ data class UserAccount(
     @DocumentId val id: String = "",
     val userId: String = "",
     val email: String = "",
+    val phoneNumber: String = "",
+    val countryCode: String = "+964",
+    val referralCode: String = "",
+    val referredByCode: String = "",
+    val passwordHash: String = "",
+    val registrationCompleted: Boolean = false,
     val displayName: String = "",
     val username: String = "",
     val bio: String = "",
     val avatarKey: String = AvatarPreset.CROWN_GOLD.key,
     val avatarUrl: String = "",
-    val profileBgKey: String = ProfileBgPreset.ROYAL_NAVY_GOLD.key,
+    val avatarFrameKey: String = AvatarFramePreset.PURPLE_ROSES.key,
+    val nameColorKey: String = NameColorPreset.PINK.key,
+    val profileBgKey: String = ProfileBgPreset.VIOLET_ROSES.key,
     val profileBgUrl: String = "",
     val fcmToken: String = "",
     val role: String = UserRole.USER.name,
@@ -198,8 +267,15 @@ data class UserAccount(
     val gems: Long = 0L,
     val totalGemsEarned: Long = 0L,
     val totalGemsSpent: Long = 0L,
+    val points: Long = 0L,
+    val totalPointsEarned: Long = 0L,
+    val totalPointsSpent: Long = 0L,
     val lastClaimDayIndex: Long = 0L,
     @ServerTimestamp val lastClaimAt: Timestamp? = null,
+    val lastNameChangeAt: Timestamp? = null,
+    val disableFriendRequests: Boolean = false,
+    val hideProfileInfo: Boolean = false,
+    val vibrationEnabled: Boolean = false,
     val notifyMessages: Boolean = true,
     val notifyGifts: Boolean = true,
     val notifyRewards: Boolean = true,
@@ -216,17 +292,22 @@ data class UserAccount(
 data class PublicProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val referralCode: String = "",
     val displayName: String = "",
     val username: String = "",
     val bio: String = "",
     val avatarKey: String = AvatarPreset.CROWN_GOLD.key,
     val avatarUrl: String = "",
-    val profileBgKey: String = ProfileBgPreset.ROYAL_NAVY_GOLD.key,
+    val avatarFrameKey: String = AvatarFramePreset.PURPLE_ROSES.key,
+    val nameColorKey: String = NameColorPreset.PINK.key,
+    val profileBgKey: String = ProfileBgPreset.VIOLET_ROSES.key,
     val profileBgUrl: String = "",
     val role: String = UserRole.USER.name,
     val online: Boolean = false,
     val banned: Boolean = false,
     val discoverable: Boolean = true,
+    val disableFriendRequests: Boolean = false,
+    val hideProfileInfo: Boolean = false,
     val giftsReceivedCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -241,6 +322,7 @@ data class GemTransaction(
     val userId: String = "",
     val txType: String = "DAILY_REWARD",
     val amount: Long = 0L,
+    val currency: String = GiftCurrency.GEMS.name,
     val title: String = "",
     val relatedUserId: String = "",
     val relatedRoomId: String = "",
@@ -259,6 +341,23 @@ data class ReceivedGift(
     val giftKey: String = GiftCatalogItem.ROSE.key,
     val giftName: String = GiftCatalogItem.ROSE.arabicName,
     val cost: Long = 10L,
+    val currency: String = GiftCurrency.GEMS.name,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class GlobalGiftEvent(
+    @DocumentId val id: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val recipientName: String = "",
+    val roomId: String = "",
+    val roomName: String = "",
+    val giftKey: String = GiftCatalogItem.SUPER_CAR.key,
+    val giftName: String = "",
+    val cost: Long = 0L,
+    val currency: String = GiftCurrency.POINTS.name,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -270,7 +369,36 @@ data class FriendLink(
     val friendUid: String = "",
     val friendName: String = "",
     val friendUsername: String = "",
+    val friendReferralCode: String = "",
     val friendAvatarKey: String = AvatarPreset.CROWN_GOLD.key,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FriendRequest(
+    @DocumentId val id: String = "",
+    val fromUid: String = "",
+    val toUid: String = "",
+    val fromName: String = "",
+    val fromUsername: String = "",
+    val fromReferralCode: String = "",
+    val fromAvatarKey: String = AvatarPreset.CROWN_GOLD.key,
+    val fromAvatarUrl: String = "",
+    val status: String = "PENDING", // PENDING, ACCEPTED, CONTACTED
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class DirectMessage(
+    @DocumentId val id: String = "",
+    val threadId: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val recipientId: String = "",
+    val text: String = "",
+    val imageUrl: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -290,9 +418,10 @@ data class AppNotification(
 @IgnoreExtraProperties
 data class ChatRoom(
     @DocumentId val id: String = "",
+    val roomCode: String = "",
     val name: String = "",
     val description: String = "",
-    val coverKey: String = RoomCoverPreset.MAJLIS.key,
+    val coverKey: String = RoomCoverPreset.ROSES_GARDEN.key,
     val coverUrl: String = "",
     val creatorId: String = "",
     val creatorName: String = "",
@@ -310,9 +439,47 @@ data class ChatRoom(
     val musicTitle: String = "",
     val musicPlaying: Boolean = false,
     val musicStarterName: String = "",
+    val roomOwnerEarnings: Long = 0L,
+    val appOwnerProfit: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class RouletteSlotEntry(
+    val uid: String = "",
+    val displayName: String = "",
+    val avatarKey: String = AvatarPreset.CROWN_GOLD.key,
+    val referralCode: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomRouletteState(
+    @DocumentId val id: String = "current",
+    val roomId: String = "",
+    val roundId: Long = 1L,
+    val status: String = "WAITING", // WAITING, FINISHED
+    val entryPoints: Long = 1000L,
+    val winnerPrizePoints: Long = 3600L,
+    val participants: List<Map<String, Any>> = emptyList(),
+    val winnerUid: String = "",
+    val winnerName: String = "",
+    val winnerPrizeClaimed: Boolean = false,
+    val updatedByUid: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun parsedParticipants(): List<RouletteSlotEntry> = participants.mapNotNull { map ->
+        val uid = map["uid"] as? String ?: return@mapNotNull null
+        RouletteSlotEntry(
+            uid = uid,
+            displayName = map["displayName"] as? String ?: "لاعب",
+            avatarKey = map["avatarKey"] as? String ?: AvatarPreset.CROWN_GOLD.key,
+            referralCode = map["referralCode"] as? String ?: ""
+        )
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -323,6 +490,7 @@ data class RoomMessage(
     val senderName: String = "",
     val senderAvatarKey: String = AvatarPreset.CROWN_GOLD.key,
     val senderRole: String = UserRole.USER.name,
+    val senderNameColorKey: String = NameColorPreset.PINK.key,
     val msgType: String = "TEXT",
     val text: String = "",
     val giftKey: String = "",
@@ -337,10 +505,16 @@ data class RoomMember(
     val roomId: String = "",
     val userId: String = "",
     val displayName: String = "",
+    val referralCode: String = "",
     val avatarKey: String = AvatarPreset.CROWN_GOLD.key,
+    val avatarUrl: String = "",
+    val avatarFrameKey: String = AvatarFramePreset.PURPLE_ROSES.key,
+    val nameColorKey: String = NameColorPreset.PINK.key,
     val role: String = UserRole.USER.name,
     val roomRole: String = RoomRole.MEMBER.name,
     val muted: Boolean = false,
+    val hideProfileInfo: Boolean = false,
+    val disableFriendRequests: Boolean = false,
     @ServerTimestamp val joinedAt: Timestamp? = null
 )
 
@@ -353,6 +527,9 @@ data class MicSeat(
     val occupantUid: String = "",
     val occupantName: String = "",
     val occupantAvatarKey: String = AvatarPreset.CROWN_GOLD.key,
+    val occupantAvatarUrl: String = "",
+    val occupantFrameKey: String = AvatarFramePreset.PURPLE_ROSES.key,
+    val occupantNameColorKey: String = NameColorPreset.PINK.key,
     val micMuted: Boolean = false,
     val adminMuted: Boolean = false,
     val speaking: Boolean = false,
@@ -418,7 +595,9 @@ data class AppConfig(
     val ownerUid: String = "",
     val roomCreationCost: Long = 50_000L,
     val ownerDailyReward: Long = 100_000L,
-    val userDailyReward: Long = 300L,
+    val userDailyReward: Long = 20_000L,
+    val ownerDailyPointsReward: Long = 100_000L,
+    val userDailyPointsReward: Long = 20_000L,
     val maintenanceMode: Boolean = false,
     val publicConfig: Boolean = true,
     @ServerTimestamp val updatedAt: Timestamp? = null

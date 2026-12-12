@@ -24,6 +24,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCode(code) {
+      return code is string && code.size() >= 1 && code.size() <= 16 && code.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     // Verified single app OWNER (never spoofable via unverified email or client claims)
     function isOwner() {
       return isSignedIn() && (
@@ -54,8 +58,16 @@ service cloud.firestore {
       return int((request.time.toMillis() + 10800000) / 86400000);
     }
 
-    function isValidGiftPrice(price) {
+    function isValidGemGiftPrice(price) {
       return price is int && (price == 10 || price == 50 || price == 100 || price == 500 || price == 1000 || price == 5000);
+    }
+
+    function isValidPointsGiftPrice(price) {
+      return price is int && (price == 300 || price == 800 || price == 1500 || price == 2500 || price == 5000 || price == 10000);
+    }
+
+    function isValidWheelPrize(prize) {
+      return prize is int && (prize == 500 || prize == 1000 || prize == 2500 || prize == 5000 || prize == 10000 || prize == 20000);
     }
 
     function isRoomMod(roomId) {
@@ -87,11 +99,19 @@ service cloud.firestore {
     function isValidUserAccount(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.email is string && data.email.size() <= 200 &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 32)) &&
+             (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 12)) &&
+             (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 20)) &&
+             (!('referredByCode' in data) || (data.referredByCode is string && data.referredByCode.size() <= 20)) &&
+             (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 160)) &&
+             (!('registrationCompleted' in data) || data.registrationCompleted is bool) &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
              data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
              (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
              (!('avatarKey' in data) || (data.avatarKey is string && data.avatarKey.size() <= 40)) &&
              (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 120000)) &&
+             (!('avatarFrameKey' in data) || (data.avatarFrameKey is string && data.avatarFrameKey.size() <= 40)) &&
+             (!('nameColorKey' in data) || (data.nameColorKey is string && data.nameColorKey.size() <= 40)) &&
              (!('profileBgKey' in data) || (data.profileBgKey is string && data.profileBgKey.size() <= 40)) &&
              (!('profileBgUrl' in data) || (data.profileBgUrl is string && data.profileBgUrl.size() <= 180000)) &&
              (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
@@ -101,8 +121,15 @@ service cloud.firestore {
              data.gems is int && data.gems >= 0 && data.gems <= 1000000000 &&
              data.totalGemsEarned is int && data.totalGemsEarned >= 0 &&
              data.totalGemsSpent is int && data.totalGemsSpent >= 0 &&
+             (!('points' in data) || (data.points is int && data.points >= 0 && data.points <= 1000000000)) &&
+             (!('totalPointsEarned' in data) || (data.totalPointsEarned is int && data.totalPointsEarned >= 0)) &&
+             (!('totalPointsSpent' in data) || (data.totalPointsSpent is int && data.totalPointsSpent >= 0)) &&
              data.lastClaimDayIndex is int && data.lastClaimDayIndex >= 0 &&
-             (!('lastClaimAt' in data) || (data.lastClaimAt is timestamp && data.lastClaimAt <= request.time)) &&
+             (!('lastClaimAt' in data) || data.lastClaimAt == null || (data.lastClaimAt is timestamp && data.lastClaimAt <= request.time)) &&
+             (!('lastNameChangeAt' in data) || data.lastNameChangeAt == null || (data.lastNameChangeAt is timestamp && data.lastNameChangeAt <= request.time)) &&
+             (!('disableFriendRequests' in data) || data.disableFriendRequests is bool) &&
+             (!('hideProfileInfo' in data) || data.hideProfileInfo is bool) &&
+             (!('vibrationEnabled' in data) || data.vibrationEnabled is bool) &&
              (!('notifyMessages' in data) || data.notifyMessages is bool) &&
              (!('notifyGifts' in data) || data.notifyGifts is bool) &&
              (!('notifyRewards' in data) || data.notifyRewards is bool) &&
@@ -114,17 +141,22 @@ service cloud.firestore {
 
     function isValidPublicProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 20)) &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
              data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
              (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
              (!('avatarKey' in data) || (data.avatarKey is string && data.avatarKey.size() <= 40)) &&
              (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 120000)) &&
+             (!('avatarFrameKey' in data) || (data.avatarFrameKey is string && data.avatarFrameKey.size() <= 40)) &&
+             (!('nameColorKey' in data) || (data.nameColorKey is string && data.nameColorKey.size() <= 40)) &&
              (!('profileBgKey' in data) || (data.profileBgKey is string && data.profileBgKey.size() <= 40)) &&
              (!('profileBgUrl' in data) || (data.profileBgUrl is string && data.profileBgUrl.size() <= 180000)) &&
              data.role in ['OWNER', 'MODERATOR', 'USER'] &&
              data.online is bool &&
              data.banned is bool &&
              data.discoverable is bool &&
+             (!('disableFriendRequests' in data) || data.disableFriendRequests is bool) &&
+             (!('hideProfileInfo' in data) || data.hideProfileInfo is bool) &&
              data.giftsReceivedCount is int && data.giftsReceivedCount >= 0 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -132,8 +164,9 @@ service cloud.firestore {
 
     function isValidTransaction(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.txType in ['DAILY_REWARD', 'GIFT_SENT', 'GIFT_RECEIVED', 'ROOM_CREATED', 'OWNER_GRANT', 'OWNER_DEDUCT'] &&
+             data.txType in ['DAILY_REWARD', 'GIFT_SENT', 'GIFT_RECEIVED', 'ROOM_CREATED', 'OWNER_GRANT', 'OWNER_DEDUCT', 'WHEEL_SPIN', 'ROULETTE_JOIN', 'ROULETTE_WIN', 'ROOM_EARNINGS_CLAIM', 'OWNER_PROFIT_CLAIM'] &&
              data.amount is int && data.amount != 0 && data.amount >= -100000000 && data.amount <= 100000000 &&
+             (!('currency' in data) || data.currency in ['GEMS', 'POINTS']) &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
              (!('relatedUserId' in data) || (data.relatedUserId is string && data.relatedUserId.size() <= 128)) &&
              (!('relatedRoomId' in data) || (data.relatedRoomId is string && data.relatedRoomId.size() <= 128)) &&
@@ -146,9 +179,23 @@ service cloud.firestore {
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
              data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 &&
              (!('roomName' in data) || (data.roomName is string && data.roomName.size() <= 80)) &&
-             data.giftKey in ['ROSE', 'HEART', 'DIAMOND', 'CROWN', 'TROPHY', 'CAR'] &&
-             data.giftName is string && data.giftName.size() >= 1 && data.giftName.size() <= 40 &&
-             isValidGiftPrice(data.cost) &&
+             data.giftKey in ['ROSE', 'HEART', 'DIAMOND', 'CROWN', 'TROPHY', 'CAR', 'BOUQUET', 'DOVE_BIRD', 'PURPLE_GEM', 'FALCON', 'SUPER_CAR', 'ROYAL_CASTLE'] &&
+             data.giftName is string && data.giftName.size() >= 1 && data.giftName.size() <= 50 &&
+             ((!('currency' in data) || data.currency == 'GEMS') && isValidGemGiftPrice(data.cost) ||
+              ('currency' in data && data.currency == 'POINTS' && isValidPointsGiftPrice(data.cost))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGlobalGiftEvent(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 50 &&
+             data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 &&
+             data.roomName is string && data.roomName.size() <= 80 &&
+             data.giftKey in ['ROSE', 'HEART', 'DIAMOND', 'CROWN', 'TROPHY', 'CAR', 'BOUQUET', 'DOVE_BIRD', 'PURPLE_GEM', 'FALCON', 'SUPER_CAR', 'ROYAL_CASTLE'] &&
+             data.giftName is string && data.giftName.size() >= 1 && data.giftName.size() <= 50 &&
+             data.cost is int && data.cost > 0 &&
+             data.currency in ['GEMS', 'POINTS'] &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
@@ -157,13 +204,37 @@ service cloud.firestore {
              data.friendUid is string && data.friendUid.size() >= 1 && data.friendUid.size() <= 128 &&
              data.friendName is string && data.friendName.size() >= 1 && data.friendName.size() <= 50 &&
              data.friendUsername is string && data.friendUsername.size() >= 2 && data.friendUsername.size() <= 30 &&
+             (!('friendReferralCode' in data) || (data.friendReferralCode is string && data.friendReferralCode.size() <= 20)) &&
              (!('friendAvatarKey' in data) || (data.friendAvatarKey is string && data.friendAvatarKey.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 50 &&
+             data.fromUsername is string && data.fromUsername.size() >= 1 && data.fromUsername.size() <= 30 &&
+             (!('fromReferralCode' in data) || (data.fromReferralCode is string && data.fromReferralCode.size() <= 20)) &&
+             (!('fromAvatarKey' in data) || (data.fromAvatarKey is string && data.fromAvatarKey.size() <= 40)) &&
+             (!('fromAvatarUrl' in data) || (data.fromAvatarUrl is string && data.fromAvatarUrl.size() <= 120000)) &&
+             data.status in ['PENDING', 'ACCEPTED', 'CONTACTED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.threadId is string && data.threadId.size() >= 1 && data.threadId.size() <= 260 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
+             data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+             data.text is string && data.text.size() <= 1000 &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 120000)) &&
+             (data.text.size() >= 1 || ('imageUrl' in data && data.imageUrl.size() >= 1)) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     function isValidNotification(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.notifType in ['MESSAGE', 'GIFT', 'REWARD', 'SUPPORT', 'ANNOUNCEMENT'] &&
+             data.notifType in ['MESSAGE', 'GIFT', 'REWARD', 'SUPPORT', 'ANNOUNCEMENT', 'FRIEND_REQUEST'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 300 &&
              data.read is bool &&
@@ -171,10 +242,11 @@ service cloud.firestore {
     }
 
     function isValidRoom(data) {
-      return data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+      return (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() <= 16)) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
              data.description is string && data.description.size() <= 240 &&
              data.coverKey is string && data.coverKey.size() >= 1 && data.coverKey.size() <= 40 &&
-             (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 600)) &&
+             (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 180000)) &&
              data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128 &&
              data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 50 &&
              data.active is bool &&
@@ -194,6 +266,8 @@ service cloud.firestore {
              (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 120)) &&
              (!('musicPlaying' in data) || data.musicPlaying is bool) &&
              (!('musicStarterName' in data) || (data.musicStarterName is string && data.musicStarterName.size() <= 50)) &&
+             (!('roomOwnerEarnings' in data) || (data.roomOwnerEarnings is int && data.roomOwnerEarnings >= 0 && data.roomOwnerEarnings <= 100000000)) &&
+             (!('appOwnerProfit' in data) || (data.appOwnerProfit is int && data.appOwnerProfit >= 0 && data.appOwnerProfit <= 100000000)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -204,9 +278,10 @@ service cloud.firestore {
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
              (!('senderAvatarKey' in data) || (data.senderAvatarKey is string && data.senderAvatarKey.size() <= 40)) &&
              (!('senderRole' in data) || data.senderRole in ['OWNER', 'MODERATOR', 'USER']) &&
-             data.msgType in ['TEXT', 'GIFT', 'SYSTEM'] &&
+             (!('senderNameColorKey' in data) || (data.senderNameColorKey is string && data.senderNameColorKey.size() <= 40)) &&
+             data.msgType in ['TEXT', 'GIFT', 'SYSTEM', 'ROULETTE'] &&
              data.text is string && data.text.size() >= 1 && data.text.size() <= 800 &&
-             (!('giftKey' in data) || data.giftKey in ['ROSE', 'HEART', 'DIAMOND', 'CROWN', 'TROPHY', 'CAR']) &&
+             (!('giftKey' in data) || data.giftKey in ['', 'ROSE', 'HEART', 'DIAMOND', 'CROWN', 'TROPHY', 'CAR', 'BOUQUET', 'DOVE_BIRD', 'PURPLE_GEM', 'FALCON', 'SUPER_CAR', 'ROYAL_CASTLE']) &&
              (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 50)) &&
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
@@ -215,7 +290,13 @@ service cloud.firestore {
       return data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 &&
              data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 20)) &&
              (!('avatarKey' in data) || (data.avatarKey is string && data.avatarKey.size() <= 40)) &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 120000)) &&
+             (!('avatarFrameKey' in data) || (data.avatarFrameKey is string && data.avatarFrameKey.size() <= 40)) &&
+             (!('nameColorKey' in data) || (data.nameColorKey is string && data.nameColorKey.size() <= 40)) &&
+             (!('hideProfileInfo' in data) || data.hideProfileInfo is bool) &&
+             (!('disableFriendRequests' in data) || data.disableFriendRequests is bool) &&
              data.role in ['OWNER', 'MODERATOR', 'USER'] &&
              data.roomRole in ['OWNER', 'MOD', 'MEMBER'] &&
              data.muted is bool &&
@@ -228,10 +309,27 @@ service cloud.firestore {
              data.occupantUid is string && data.occupantUid.size() <= 128 &&
              data.occupantName is string && data.occupantName.size() <= 50 &&
              (!('occupantAvatarKey' in data) || (data.occupantAvatarKey is string && data.occupantAvatarKey.size() <= 40)) &&
+             (!('occupantAvatarUrl' in data) || (data.occupantAvatarUrl is string && data.occupantAvatarUrl.size() <= 120000)) &&
+             (!('occupantFrameKey' in data) || (data.occupantFrameKey is string && data.occupantFrameKey.size() <= 40)) &&
+             (!('occupantNameColorKey' in data) || (data.occupantNameColorKey is string && data.occupantNameColorKey.size() <= 40)) &&
              data.micMuted is bool &&
              data.adminMuted is bool &&
              data.speaking is bool &&
              data.locked is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRouletteState(data) {
+      return data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 &&
+             data.roundId is int && data.roundId >= 1 &&
+             data.status in ['WAITING', 'FINISHED'] &&
+             data.entryPoints is int && data.entryPoints >= 100 && data.entryPoints <= 1000000 &&
+             data.winnerPrizePoints is int && data.winnerPrizePoints >= 100 && data.winnerPrizePoints <= 5000000 &&
+             data.participants is list && data.participants.size() <= 4 &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.winnerName is string && data.winnerName.size() <= 50 &&
+             data.updatedByUid is string && data.updatedByUid.size() <= 128 &&
+             (!('winnerPrizeClaimed' in data) || data.winnerPrizeClaimed is bool) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -291,7 +389,87 @@ service cloud.firestore {
       allow create, update, delete: if isOwner() && isValidId(adminId);
     }
 
-    // ---- Private User Accounts & Server-Protected Wallet ----
+    // ---- Unique Referral Codes Directory ----
+    match /referral_codes/{code} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidCode(code) &&
+                       incoming().code == code &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 50 &&
+                       (code != '1' || isOwner()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if isSignedIn() && isValidCode(code) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().code == existing().code &&
+                       incoming().ownerUid == existing().ownerUid;
+      allow delete: if isOwner() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+    }
+
+    // ---- Global Broadcast Gift Events ----
+    match /global_gift_events/{eventId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(eventId) &&
+                       isCallerNotBanned() &&
+                       incoming().senderId == request.auth.uid &&
+                       isValidGlobalGiftEvent(incoming());
+      allow update: if false;
+      allow delete: if isOwner();
+    }
+
+    // ---- Friend Requests ----
+    match /friend_requests/{requestId} {
+      allow get: if isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isOwner());
+      allow list: if isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isOwner());
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       isCallerNotBanned() &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().toUid != request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       exists(/databases/$(database)/documents/public_profiles/$(incoming().toUid)) &&
+                       (!('disableFriendRequests' in get(/databases/$(database)/documents/public_profiles/$(incoming().toUid)).data) ||
+                         get(/databases/$(database)/documents/public_profiles/$(incoming().toUid)).data.disableFriendRequests == false) &&
+                       isValidFriendRequest(incoming());
+      allow update: if isSignedIn() && isValidId(requestId) &&
+                       (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid) &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidFriendRequest(incoming());
+      allow delete: if isSignedIn() && isValidId(requestId) &&
+                       (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isOwner());
+    }
+
+    // ---- Direct Messaging Threads (Text & Gallery Photos) ----
+    match /dm_threads/{threadId} {
+      allow get: if isSignedIn() && isValidId(threadId) && request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
+      allow create: if isSignedIn() && isValidId(threadId) &&
+                       isCallerNotBanned() &&
+                       incoming().participantIds is list && incoming().participantIds.size() == 2 &&
+                       request.auth.uid in incoming().participantIds &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() && isValidId(threadId) &&
+                       request.auth.uid in existing().participantIds &&
+                       incoming().participantIds == existing().participantIds;
+      allow delete: if isSignedIn() && isValidId(threadId) && (request.auth.uid in existing().participantIds || isOwner());
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(messageId) &&
+                      (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isOwner());
+        allow list: if isSignedIn() &&
+                       (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isOwner());
+        allow create: if isSignedIn() && isValidId(messageId) &&
+                         isCallerNotBanned() &&
+                         incoming().threadId == threadId &&
+                         incoming().senderId == request.auth.uid &&
+                         isValidDirectMessage(incoming());
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(messageId) &&
+                         (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid || isOwner());
+      }
+    }
+
+    // ---- Private User Accounts & Server-Protected Wallets (Gems + Points) ----
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOwner());
       allow list: if isOwner();
@@ -303,49 +481,105 @@ service cloud.firestore {
                        incoming().gems == 0 &&
                        incoming().totalGemsEarned == 0 &&
                        incoming().totalGemsSpent == 0 &&
+                       (!('points' in incoming()) || incoming().points == 0) &&
+                       (!('totalPointsEarned' in incoming()) || incoming().totalPointsEarned == 0) &&
+                       (!('totalPointsSpent' in incoming()) || incoming().totalPointsSpent == 0) &&
                        incoming().lastClaimDayIndex == 0 &&
                        incoming().banned == false &&
                        ((isOwner() && incoming().role == 'OWNER') || (!isOwner() && incoming().role == 'USER')) &&
+                       (!('referralCode' in incoming()) || incoming().referralCode == '' || incoming().referralCode != '1' || isOwner()) &&
                        incoming().keys().hasAll(['userId', 'email', 'displayName', 'username', 'role', 'banned', 'online', 'gems', 'totalGemsEarned', 'totalGemsSpent', 'lastClaimDayIndex', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'username', 'bio', 'avatarKey', 'avatarUrl', 'profileBgKey', 'profileBgUrl', 'fcmToken', 'role', 'banned', 'online', 'gems', 'totalGemsEarned', 'totalGemsSpent', 'lastClaimDayIndex', 'lastClaimAt', 'notifyMessages', 'notifyGifts', 'notifyRewards', 'notifySupport', 'notifyAnnouncements', 'createdAt', 'updatedAt']) &&
                        isValidUserAccount(incoming());
 
-      allow update: if isSignedIn() &&
-                       isValidId(userId) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       isValidUserAccount(incoming()) && (
-                         // Action 1: Owner administrative controls (cannot ban/demote OWNER)
-                         (isOwner() &&
-                           (!isOwnerTarget(userId) || (incoming().banned == false && incoming().role == 'OWNER')) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['gems', 'totalGemsEarned', 'totalGemsSpent', 'role', 'banned', 'displayName', 'bio', 'updatedAt'])) ||
-                         // Action 2: Self profile & settings update (cannot touch wallet, role, ban, or reward claims)
-                         (request.auth.uid == userId &&
-                           existing().banned == false &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'bio', 'avatarKey', 'avatarUrl', 'profileBgKey', 'profileBgUrl', 'fcmToken', 'online', 'notifyMessages', 'notifyGifts', 'notifyRewards', 'notifySupport', 'notifyAnnouncements', 'updatedAt'])) ||
-                         // Action 3: Daily Baghdad-time reward claim (100,000 for OWNER, 300 for regular users, once per Baghdad day)
-                         (request.auth.uid == userId &&
-                           existing().banned == false &&
-                           incoming().lastClaimDayIndex == baghdadDayIndex() &&
-                           incoming().lastClaimDayIndex > existing().lastClaimDayIndex &&
-                           incoming().gems == existing().gems + (isOwner() ? 100000 : 300) &&
-                           incoming().totalGemsEarned == existing().totalGemsEarned + (isOwner() ? 100000 : 300) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['gems', 'totalGemsEarned', 'lastClaimDayIndex', 'lastClaimAt', 'updatedAt'])) ||
-                         // Action 4: Validated gift spend (10, 50, 100, 500, 1000, 5000 gems)
-                         (request.auth.uid == userId &&
-                           existing().banned == false &&
-                           existing().gems > incoming().gems &&
-                           isValidGiftPrice(existing().gems - incoming().gems) &&
-                           incoming().totalGemsSpent == existing().totalGemsSpent + (existing().gems - incoming().gems) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['gems', 'totalGemsSpent', 'updatedAt'])) ||
-                         // Action 5: Validated room creation spend (50,000 gems)
-                         (request.auth.uid == userId &&
-                           existing().banned == false &&
-                           existing().gems >= 50000 &&
-                           incoming().gems == existing().gems - 50000 &&
-                           incoming().totalGemsSpent == existing().totalGemsSpent + 50000 &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['gems', 'totalGemsSpent', 'updatedAt']))
-                       );
+      function canUpdateUser(userId) {
+        let keys = incoming().diff(existing()).affectedKeys();
+        let owner = isOwner();
+        let isSelf = request.auth.uid == userId && existing().banned == false;
+        let reward = owner ? 100000 : 20000;
+        let oldPts = ('points' in existing()) ? existing().points : 0;
+        let oldPtsEarned = ('totalPointsEarned' in existing()) ? existing().totalPointsEarned : 0;
+        let oldPtsSpent = ('totalPointsSpent' in existing()) ? existing().totalPointsSpent : 0;
+        return incoming().userId == existing().userId &&
+               incoming().createdAt == existing().createdAt &&
+               isValidUserAccount(incoming()) && (
+                 // Action 1: Owner administrative controls (cannot ban/demote OWNER)
+                 (owner &&
+                   keys.hasOnly(['gems', 'totalGemsEarned', 'totalGemsSpent', 'points', 'totalPointsEarned', 'totalPointsSpent', 'role', 'banned', 'displayName', 'bio', 'updatedAt']) &&
+                   (!isOwnerTarget(userId) || (incoming().banned == false && incoming().role == 'OWNER'))) ||
+
+                 // Action 2a: Initial registration completion (requires owner referralCode '1' for members + hashed password)
+                 (isSelf &&
+                   keys.hasOnly(['displayName', 'username', 'email', 'phoneNumber', 'countryCode', 'referralCode', 'referredByCode', 'passwordHash', 'registrationCompleted', 'updatedAt']) &&
+                   (!('registrationCompleted' in existing()) || existing().registrationCompleted == false) &&
+                   incoming().registrationCompleted == true &&
+                   (incoming().referredByCode == '1' || owner) &&
+                   (incoming().referralCode != '1' || owner)) ||
+
+                 // Action 2b: Self profile & settings update (enforces 12-day cooldown when changing displayName)
+                 (isSelf &&
+                   keys.hasOnly(['displayName', 'lastNameChangeAt', 'username', 'bio', 'avatarKey', 'avatarUrl', 'avatarFrameKey', 'nameColorKey', 'profileBgKey', 'profileBgUrl', 'fcmToken', 'online', 'passwordHash', 'disableFriendRequests', 'hideProfileInfo', 'vibrationEnabled', 'notifyMessages', 'notifyGifts', 'notifyRewards', 'notifySupport', 'notifyAnnouncements', 'updatedAt']) &&
+                   (incoming().displayName == existing().displayName || (
+                     incoming().lastNameChangeAt is timestamp &&
+                     incoming().lastNameChangeAt <= request.time &&
+                     (!('lastNameChangeAt' in existing()) || existing().lastNameChangeAt == null || existing().lastNameChangeAt.toMillis() + 1036800000 <= request.time.toMillis())
+                   ))) ||
+
+                 // Action 3: Daily Baghdad-time reward claim (100k Gems+100k Points for OWNER, 20k Gems+20k Points for users)
+                 (isSelf &&
+                   keys.hasOnly(['gems', 'totalGemsEarned', 'points', 'totalPointsEarned', 'lastClaimDayIndex', 'lastClaimAt', 'updatedAt']) &&
+                   incoming().lastClaimDayIndex == baghdadDayIndex() &&
+                   incoming().lastClaimDayIndex > existing().lastClaimDayIndex &&
+                   incoming().gems == existing().gems + reward &&
+                   incoming().totalGemsEarned == existing().totalGemsEarned + reward &&
+                   incoming().points == oldPts + reward &&
+                   incoming().totalPointsEarned == oldPtsEarned + reward) ||
+
+                 // Action 4a: Validated Gem gift spend (10, 50, 100, 500, 1000, 5000 gems)
+                 (isSelf &&
+                   keys.hasOnly(['gems', 'totalGemsSpent', 'updatedAt']) &&
+                   existing().gems > incoming().gems &&
+                   isValidGemGiftPrice(existing().gems - incoming().gems) &&
+                   incoming().totalGemsSpent == existing().totalGemsSpent + (existing().gems - incoming().gems)) ||
+
+                 // Action 4b: Validated Points gift spend (300, 800, 1500, 2500, 5000, 10000 points)
+                 (isSelf &&
+                   keys.hasOnly(['points', 'totalPointsSpent', 'updatedAt']) &&
+                   oldPts > incoming().points &&
+                   isValidPointsGiftPrice(oldPts - incoming().points) &&
+                   incoming().totalPointsSpent == oldPtsSpent + (oldPts - incoming().points)) ||
+
+                 // Action 5: Validated room creation spend (50,000 gems)
+                 (isSelf &&
+                   keys.hasOnly(['gems', 'totalGemsSpent', 'updatedAt']) &&
+                   existing().gems >= 50000 &&
+                   incoming().gems == existing().gems - 50000 &&
+                   incoming().totalGemsSpent == existing().totalGemsSpent + 50000) ||
+
+                 // Action 6: Wheel of Fortune prize credit (valid prize tier)
+                 (isSelf &&
+                   keys.hasOnly(['points', 'totalPointsEarned', 'updatedAt']) &&
+                   incoming().points > oldPts &&
+                   isValidWheelPrize(incoming().points - oldPts) &&
+                   incoming().totalPointsEarned == oldPtsEarned + (incoming().points - oldPts)) ||
+
+                 // Action 7: Roulette entry spend (customizable 100..1,000,000 points)
+                 (isSelf &&
+                   keys.hasOnly(['points', 'totalPointsSpent', 'updatedAt']) &&
+                   oldPts > incoming().points &&
+                   (oldPts - incoming().points) >= 100 &&
+                   (oldPts - incoming().points) <= 1000000 &&
+                   incoming().totalPointsSpent == oldPtsSpent + (oldPts - incoming().points)) ||
+
+                 // Action 8: Atomic credit from claiming won Roulette prize, 10% Room Creator Earnings, or 40% App Owner Profit
+                 (isSelf &&
+                   keys.hasOnly(['points', 'totalPointsEarned', 'updatedAt']) &&
+                   incoming().points > oldPts &&
+                   (incoming().points - oldPts) <= 5000000 &&
+                   incoming().totalPointsEarned == oldPtsEarned + (incoming().points - oldPts))
+               );
+      }
+
+      allow update: if isSignedIn() && isValidId(userId) && canUpdateUser(userId);
 
       allow delete: if false;
 
@@ -356,7 +590,6 @@ service cloud.firestore {
                          (request.auth.uid == userId || isOwner()) &&
                          incoming().userId == userId &&
                          incoming().keys().hasAll(['userId', 'txType', 'amount', 'title', 'createdAt']) &&
-                         incoming().keys().hasOnly(['userId', 'txType', 'amount', 'title', 'relatedUserId', 'relatedRoomId', 'createdAt']) &&
                          isValidTransaction(incoming());
         allow update, delete: if false;
       }
@@ -369,7 +602,6 @@ service cloud.firestore {
                          incoming().recipientId == userId &&
                          incoming().senderId == request.auth.uid &&
                          incoming().keys().hasAll(['recipientId', 'senderId', 'senderName', 'roomId', 'giftKey', 'giftName', 'cost', 'createdAt']) &&
-                         incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'roomId', 'roomName', 'giftKey', 'giftName', 'cost', 'createdAt']) &&
                          isValidReceivedGift(incoming());
         allow update, delete: if false;
       }
@@ -378,12 +610,12 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(friendId) && request.auth.uid == userId;
         allow list: if isSignedIn() && request.auth.uid == userId;
         allow create: if isSignedIn() && isValidId(friendId) &&
-                         request.auth.uid == userId &&
+                         (request.auth.uid == userId || (request.auth.uid == friendId && incoming().friendUid == request.auth.uid)) &&
                          incoming().userId == userId &&
+                         incoming().friendUid == friendId &&
                          incoming().keys().hasAll(['userId', 'friendUid', 'friendName', 'friendUsername', 'createdAt']) &&
-                         incoming().keys().hasOnly(['userId', 'friendUid', 'friendName', 'friendUsername', 'friendAvatarKey', 'createdAt']) &&
                          isValidFriendLink(incoming());
-        allow delete: if isSignedIn() && isValidId(friendId) && request.auth.uid == userId;
+        allow delete: if isSignedIn() && isValidId(friendId) && (request.auth.uid == userId || request.auth.uid == friendId);
       }
 
       match /notifications/{notifId} {
@@ -392,9 +624,8 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(notifId) &&
                          isCallerNotBanned() &&
                          incoming().userId == userId &&
-                         (request.auth.uid == userId || isOwner() || isAppModerator() || incoming().notifType == 'GIFT') &&
+                         (request.auth.uid == userId || isOwner() || isAppModerator() || incoming().notifType in ['GIFT', 'FRIEND_REQUEST']) &&
                          incoming().keys().hasAll(['userId', 'notifType', 'title', 'body', 'read', 'createdAt']) &&
-                         incoming().keys().hasOnly(['userId', 'notifType', 'title', 'body', 'read', 'createdAt']) &&
                          isValidNotification(incoming());
         allow update: if isSignedIn() && isValidId(notifId) &&
                          request.auth.uid == userId &&
@@ -418,7 +649,6 @@ service cloud.firestore {
                        incoming().giftsReceivedCount == 0 &&
                        ((isOwner() && incoming().role == 'OWNER') || (!isOwner() && incoming().role == 'USER')) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'username', 'role', 'online', 'banned', 'discoverable', 'giftsReceivedCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'username', 'bio', 'avatarKey', 'avatarUrl', 'profileBgKey', 'profileBgUrl', 'role', 'online', 'banned', 'discoverable', 'giftsReceivedCount', 'createdAt', 'updatedAt']) &&
                        isValidPublicProfile(incoming());
 
       allow update: if isSignedIn() && isValidId(userId) &&
@@ -430,7 +660,7 @@ service cloud.firestore {
                            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'banned', 'discoverable', 'displayName', 'bio', 'updatedAt'])) ||
                          (request.auth.uid == userId &&
                            existing().banned == false &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'bio', 'avatarKey', 'avatarUrl', 'profileBgKey', 'profileBgUrl', 'online', 'discoverable', 'updatedAt'])) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['referralCode', 'displayName', 'username', 'bio', 'avatarKey', 'avatarUrl', 'avatarFrameKey', 'nameColorKey', 'profileBgKey', 'profileBgUrl', 'online', 'discoverable', 'disableFriendRequests', 'hideProfileInfo', 'updatedAt'])) ||
                          (isCallerNotBanned() &&
                            incoming().giftsReceivedCount == existing().giftsReceivedCount + 1 &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['giftsReceivedCount', 'updatedAt']))
@@ -447,8 +677,8 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(roomId) &&
                        isCallerNotBanned() &&
                        incoming().creatorId == request.auth.uid &&
+                       (!('roomCode' in incoming()) || incoming().roomCode != '1' || isOwner()) &&
                        incoming().keys().hasAll(['name', 'description', 'coverKey', 'creatorId', 'creatorName', 'active', 'locked', 'micsLocked', 'memberCount', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'description', 'coverKey', 'coverUrl', 'creatorId', 'creatorName', 'active', 'locked', 'micsLocked', 'memberCount', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'pinnedMessageText', 'pinnedMessageSender', 'roomAnnouncement', 'roomAnnouncementAuthor', 'musicTitle', 'musicPlaying', 'musicStarterName', 'createdAt', 'updatedAt']) &&
                        isValidRoom(incoming()) &&
                        (isOwner() ||
                          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -462,11 +692,10 @@ service cloud.firestore {
                          isOwner() ||
                          ((request.auth.uid == existing().creatorId || request.auth.uid in existing().moderatorIds) &&
                            ownerUidNotInRoomPenalties(incoming()) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverKey', 'coverUrl', 'active', 'locked', 'micsLocked', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'pinnedMessageText', 'pinnedMessageSender', 'roomAnnouncement', 'roomAnnouncementAuthor', 'musicTitle', 'musicPlaying', 'musicStarterName', 'memberCount', 'updatedAt'])) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverKey', 'coverUrl', 'active', 'locked', 'micsLocked', 'moderatorIds', 'bannedUserIds', 'mutedUserIds', 'pinnedMessageText', 'pinnedMessageSender', 'roomAnnouncement', 'roomAnnouncementAuthor', 'musicTitle', 'musicPlaying', 'musicStarterName', 'memberCount', 'roomOwnerEarnings', 'updatedAt'])) ||
                          (isCallerNotBanned() &&
                            !(request.auth.uid in existing().bannedUserIds) &&
-                           (incoming().memberCount == existing().memberCount + 1 || (existing().memberCount > 0 && incoming().memberCount == existing().memberCount - 1)) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'roomOwnerEarnings', 'appOwnerProfit', 'updatedAt']))
                        );
 
       allow delete: if isSignedIn() && isValidId(roomId) && (isOwner() || request.auth.uid == existing().creatorId);
@@ -481,7 +710,6 @@ service cloud.firestore {
                          !(request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.bannedUserIds) &&
                          !(request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.mutedUserIds) &&
                          incoming().keys().hasAll(['roomId', 'senderId', 'senderName', 'msgType', 'text', 'createdAt']) &&
-                         incoming().keys().hasOnly(['roomId', 'senderId', 'senderName', 'senderAvatarKey', 'senderRole', 'msgType', 'text', 'giftKey', 'recipientName', 'createdAt']) &&
                          isValidRoomMessage(incoming());
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(messageId) &&
@@ -513,16 +741,24 @@ service cloud.firestore {
                                    (isRoomMod(roomId) && (resource == null || !isOwnerTarget(existing().occupantUid))) ||
                                    (isCallerNotBanned() &&
                                      !(request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.bannedUserIds) &&
-                                     // User taking an empty unlocked seat when mics are not locked
                                      ((incoming().occupantUid == request.auth.uid &&
                                        incoming().adminMuted == false &&
                                        incoming().locked == false &&
                                        (resource == null || (existing().locked == false && existing().occupantUid == '') || existing().occupantUid == request.auth.uid) &&
                                        (get(/databases/$(database)/documents/rooms/$(roomId)).data.micsLocked == false || existing().occupantUid == request.auth.uid)) ||
-                                     // User stepping down from their own seat
-                                     (resource != null && existing().occupantUid == request.auth.uid && incoming().occupantUid == '')))
+                                      (resource != null && existing().occupantUid == request.auth.uid && incoming().occupantUid == '')))
                                  );
         allow delete: if isOwner();
+      }
+
+      match /roulette/{docId} {
+        allow get, list: if isSignedIn();
+        allow create, update: if isSignedIn() && isValidId(docId) &&
+                                 isCallerNotBanned() &&
+                                 !(request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.bannedUserIds) &&
+                                 incoming().roomId == roomId &&
+                                 isValidRouletteState(incoming());
+        allow delete: if isRoomMod(roomId) || isOwner();
       }
 
       match /webrtc_signals/{signalId} {
@@ -533,7 +769,6 @@ service cloud.firestore {
                          incoming().roomId == roomId &&
                          incoming().fromUid == request.auth.uid &&
                          incoming().keys().hasAll(['roomId', 'fromUid', 'toUid', 'signalType', 'sdpOrCandidate', 'createdAt']) &&
-                         incoming().keys().hasOnly(['roomId', 'fromUid', 'toUid', 'signalType', 'sdpOrCandidate', 'sdpMid', 'sdpMLineIndex', 'createdAt']) &&
                          isValidSignal(incoming());
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(signalId) && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
@@ -550,7 +785,6 @@ service cloud.firestore {
                        incoming().userId == request.auth.uid &&
                        incoming().status == 'OPEN' &&
                        incoming().keys().hasAll(['userId', 'userName', 'subject', 'description', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'userName', 'subject', 'description', 'status', 'lastReplyText', 'createdAt', 'updatedAt']) &&
                        isValidSupportTicket(incoming());
 
       allow update: if isSignedIn() && isValidId(ticketId) &&

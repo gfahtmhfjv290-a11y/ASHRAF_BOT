@@ -68,6 +68,22 @@ object ProfileImageStorage {
         }
     }
 
+    suspend fun uriToBase64DataUrl(
+        context: Context,
+        uri: Uri,
+        maxDimension: Int = 420
+    ): String = withContext(Dispatchers.IO) {
+        runCatching {
+            val rawBitmap = decodeBitmapFromUri(context, uri) ?: return@runCatching ""
+            val scaled = scaleBitmapFit(rawBitmap, maxDimension, maxDimension)
+            if (scaled !== rawBitmap) rawBitmap.recycle()
+            val jpegBytes = compressToMaxSize(scaled, BG_MAX_BYTES)
+            scaled.recycle()
+            val base64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+            "data:image/jpeg;base64,$base64"
+        }.getOrDefault("")
+    }
+
     /**
      * Resolves a stored avatarUrl/profileBgUrl into a Coil-compatible model:
      * - `data:image/...;base64,...` -> decoded ByteArray (always works offline & across restarts)

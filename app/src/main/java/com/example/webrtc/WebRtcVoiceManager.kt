@@ -56,6 +56,9 @@ class WebRtcVoiceManager(
     private val _voiceActive = MutableStateFlow(false)
     val voiceActive: StateFlow<Boolean> = _voiceActive.asStateFlow()
 
+    private val _incomingMuted = MutableStateFlow(false)
+    val incomingMuted: StateFlow<Boolean> = _incomingMuted.asStateFlow()
+
     private var myUid: String = ""
 
     private val iceServers = listOf(
@@ -150,12 +153,26 @@ class WebRtcVoiceManager(
     @Synchronized
     fun setMicTransmitting(enabled: Boolean) {
         if (enabled && localAudioTrack == null && myUid.isNotBlank()) {
-            // Attempt creation if permission was granted before calling this
             startAudioEngine(myUid, hasRecordPermission = true)
         }
         localAudioTrack?.setEnabled(enabled)
         if (enabled) {
             configureVoiceSpeakerRouting()
+        }
+    }
+
+    @Synchronized
+    fun setIncomingAudioMuted(muted: Boolean) {
+        _incomingMuted.value = muted
+        peers.values.forEach { entry ->
+            runCatching {
+                entry.pc.receivers.forEach { receiver ->
+                    val track = receiver.track()
+                    if (track is AudioTrack) {
+                        track.setEnabled(!muted)
+                    }
+                }
+            }
         }
     }
 
@@ -302,6 +319,10 @@ class WebRtcVoiceManager(
             override fun onDataChannel(channel: DataChannel?) {}
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
+                val track = receiver?.track()
+                if (track is AudioTrack) {
+                    runCatching { track.setEnabled(!_incomingMuted.value) }
+                }
                 Log.d(TAG, "Remote audio track received from $remoteUid")
             }
         }) ?: return null

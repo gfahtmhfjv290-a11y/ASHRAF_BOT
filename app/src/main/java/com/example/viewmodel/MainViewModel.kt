@@ -22,6 +22,8 @@ class MainViewModel(
     private val appContext: Context
 ) : ViewModel() {
 
+    private val langPrefsStorage = appContext.getSharedPreferences("viola_language_prefs", Context.MODE_PRIVATE)
+
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
 
@@ -30,6 +32,15 @@ class MainViewModel(
 
     private val _darkTheme = MutableStateFlow(true)
     val darkTheme: StateFlow<Boolean> = _darkTheme.asStateFlow()
+
+    private val _languagePrefs = MutableStateFlow(loadLanguagePrefs())
+    val languagePrefs: StateFlow<LanguagePrefs> = _languagePrefs.asStateFlow()
+
+    private val _referralSearchResult = MutableStateFlow<PublicProfile?>(null)
+    val referralSearchResult: StateFlow<PublicProfile?> = _referralSearchResult.asStateFlow()
+
+    private val _activeDmFriendUid = MutableStateFlow<String?>(null)
+    val activeDmFriendUid: StateFlow<String?> = _activeDmFriendUid.asStateFlow()
 
     private var initialNotificationsLoaded = false
     private val seenNotificationIds = mutableSetOf<String>()
@@ -43,14 +54,52 @@ class MainViewModel(
         }
     }
 
+    private fun loadLanguagePrefs(): LanguagePrefs {
+        val code = langPrefsStorage.getString("selected_lang", AppLanguage.AR.code)
+        val allowAr = langPrefsStorage.getBoolean("include_arabic", true)
+        val allowEn = langPrefsStorage.getBoolean("include_english", true)
+        return LanguagePrefs(
+            selected = AppLanguage.fromCode(code),
+            includeArabic = allowAr,
+            includeEnglish = allowEn
+        )
+    }
+
+    fun selectLanguage(lang: AppLanguage) {
+        langPrefsStorage.edit().putString("selected_lang", lang.code).apply()
+        _languagePrefs.value = _languagePrefs.value.copy(selected = lang)
+    }
+
+    fun setIncludeArabic(include: Boolean) {
+        val current = _languagePrefs.value
+        val nextSelected = if (!include && current.selected == AppLanguage.AR) {
+            if (current.includeEnglish) AppLanguage.EN else AppLanguage.KU
+        } else current.selected
+        langPrefsStorage.edit()
+            .putBoolean("include_arabic", include)
+            .putString("selected_lang", nextSelected.code)
+            .apply()
+        _languagePrefs.value = current.copy(includeArabic = include, selected = nextSelected)
+    }
+
+    fun setIncludeEnglish(include: Boolean) {
+        val current = _languagePrefs.value
+        val nextSelected = if (!include && current.selected == AppLanguage.EN) {
+            if (current.includeArabic) AppLanguage.AR else AppLanguage.KU
+        } else current.selected
+        langPrefsStorage.edit()
+            .putBoolean("include_english", include)
+            .putString("selected_lang", nextSelected.code)
+            .apply()
+        _languagePrefs.value = current.copy(includeEnglish = include, selected = nextSelected)
+    }
+
     val accountState: StateFlow<UiState<UserAccount?>> = repository.observeUserAccount(currentUserId)
         .onEach { account ->
             if (account != null && !account.banned) {
                 FcmTopicManager.syncPreferencesAndToken(appContext, account) { token ->
                     if (token != account.fcmToken) {
-                        viewModelScope.launch {
-                            repository.updateFcmToken(token)
-                        }
+                        viewModelScope.launch { repository.updateFcmToken(token) }
                     }
                 }
             }
@@ -96,8 +145,37 @@ class MainViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
+    val incomingFriendRequests: StateFlow<List<FriendRequest>> = repository.observeIncomingFriendRequests(currentUserId)
+        .catch { error ->
+            val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsError == null && error is CancellationException) throw error
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val outgoingFriendRequests: StateFlow<List<FriendRequest>> = repository.observeOutgoingFriendRequests(currentUserId)
+        .catch { error ->
+            val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsError == null && error is CancellationException) throw error
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val activeDmMessages: StateFlow<List<DirectMessage>> = _activeDmFriendUid
+        .flatMapLatest { friendUid ->
+            if (friendUid.isNullOrBlank()) flowOf(emptyList())
+            else repository.observeDirectMessages(currentUserId, friendUid)
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    emit(emptyList())
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     val notifications: StateFlow<List<AppNotification>> = repository.observeNotifications(currentUserId)
         .onEach { list ->
+            val vibEnabled = (accountState.value as? UiState.Success)?.data?.vibrationEnabled ?: false
             if (!initialNotificationsLoaded) {
                 seenNotificationIds.addAll(list.map { it.id })
                 initialNotificationsLoaded = true
@@ -108,7 +186,8 @@ class MainViewModel(
                         notifType = notif.notifType,
                         title = notif.title,
                         body = notif.body,
-                        notificationId = notif.id.hashCode()
+                        notificationId = notif.id.hashCode(),
+                        vibrate = vibEnabled
                     )
                 }
             }
@@ -179,31 +258,99 @@ class MainViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    fun selectTicket(ticketId: String?) {
-        _selectedTicketId.value = ticketId
-    }
-
-    fun clearMessage() {
-        _actionMessage.value = null
-    }
-
-    fun toggleDarkTheme(enabled: Boolean) {
-        _darkTheme.value = enabled
-    }
-
+    fun selectTicket(ticketId: String?) { _selectedTicketId.value = ticketId }
+    fun clearMessage() { _actionMessage.value = null }
+    fun toggleDarkTheme(enabled: Boolean) { _darkTheme.value = enabled }
+    fun openDmWith(friendUid: String?) { _activeDmFriendUid.value = friendUid }
+    fun clearReferralSearch() { _referralSearchResult.value = null }
     fun currentBaghdadDayIndex(): Long = repository.currentBaghdadDayIndex()
+
+    fun completeRegistration(
+        displayName: String,
+        emailOrPhone: String,
+        countryCode: String,
+        referredByCode: String,
+        newAccountCode: String,
+        password: String
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val hash = com.example.data.AccountPasswordHelper.hashPassword(password)
+            repository.completeRegistration(
+                displayName = displayName,
+                emailOrPhone = emailOrPhone,
+                countryCode = countryCode,
+                referredByCode = referredByCode,
+                newAccountCode = newAccountCode,
+                passwordHash = hash
+            )
+                .onSuccess {
+                    com.example.data.AccountPasswordHelper.saveAccountCredentials(
+                        context = appContext,
+                        userId = currentUserId,
+                        displayName = displayName.trim(),
+                        contact = emailOrPhone.trim(),
+                        countryCode = countryCode,
+                        referralCode = newAccountCode.trim(),
+                        passwordHash = hash
+                    )
+                    _actionMessage.value = "مرحباً بك في فيولا لايف! تم تفعيل الحساب وحفظ كلمة المرور"
+                }
+                .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
+            _isBusy.value = false
+        }
+    }
+
+    fun updateAccountPassword(account: UserAccount, newPassword: String) {
+        if (newPassword.length < 6) {
+            _actionMessage.value = "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل"
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val hash = com.example.data.AccountPasswordHelper.hashPassword(newPassword)
+            repository.updatePasswordHash(hash)
+                .onSuccess {
+                    val contact = account.phoneNumber.ifBlank { account.email }
+                    com.example.data.AccountPasswordHelper.saveAccountCredentials(
+                        context = appContext,
+                        userId = account.userId,
+                        displayName = account.displayName,
+                        contact = contact,
+                        countryCode = account.countryCode,
+                        referralCode = account.referralCode,
+                        passwordHash = hash
+                    )
+                    _actionMessage.value = "تم حفظ وتحديث كلمة مرور الحساب بنجاح"
+                }
+                .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
+            _isBusy.value = false
+        }
+    }
 
     fun claimDailyReward() {
         viewModelScope.launch {
             _isBusy.value = true
             repository.claimDailyReward()
-                .onSuccess { amount ->
-                    _actionMessage.value = "تم استلام $amount جوهرة بنجاح (مكافأة اليوم بتوقيت بغداد)"
+                .onSuccess { (gems, points) ->
+                    _actionMessage.value = "تم استلام $gems جوهرة و $points نقطة بنجاح!"
                 }
                 .onFailure { err ->
                     _actionMessage.value = err.message ?: friendlyArabicError(err)
                 }
             _isBusy.value = false
+        }
+    }
+
+    fun claimWheelOfFortunePrize(prizePoints: Long) {
+        viewModelScope.launch {
+            repository.claimWheelOfFortunePrize(prizePoints)
+                .onSuccess { won ->
+                    _actionMessage.value = "🎡 مبروك! ربحت $won نقطة من عجلة الحظ!"
+                }
+                .onFailure { err ->
+                    _actionMessage.value = err.message ?: friendlyArabicError(err)
+                }
         }
     }
 
@@ -213,15 +360,32 @@ class MainViewModel(
         bio: String,
         avatarKey: String,
         avatarUrl: String,
+        avatarFrameKey: String,
+        nameColorKey: String,
         profileBgKey: String,
         profileBgUrl: String
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            repository.updateProfile(displayName, username, bio, avatarKey, avatarUrl, profileBgKey, profileBgUrl)
-                .onSuccess { _actionMessage.value = "تم حفظ الملف الشخصي والخلفية بنجاح" }
+            repository.updateProfile(
+                displayName, username, bio, avatarKey, avatarUrl,
+                avatarFrameKey, nameColorKey, profileBgKey, profileBgUrl
+            )
+                .onSuccess { _actionMessage.value = "تم حفظ الملف الشخصي والإطارات بنجاح" }
                 .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
             _isBusy.value = false
+        }
+    }
+
+    fun updatePrivacyAndDeviceSettings(
+        disableFriendRequests: Boolean,
+        hideProfileInfo: Boolean,
+        vibrationEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.updatePrivacyAndDeviceSettings(disableFriendRequests, hideProfileInfo, vibrationEnabled)
+                .onSuccess { _actionMessage.value = "تم تحديث إعدادات الخصوصية والاهتزاز" }
+                .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
         }
     }
 
@@ -233,13 +397,9 @@ class MainViewModel(
         notifyAnnouncements: Boolean
     ) {
         viewModelScope.launch {
-            repository.updateNotificationSettings(
-                notifyMessages, notifyGifts, notifyRewards, notifySupport, notifyAnnouncements
-            ).onSuccess {
-                _actionMessage.value = "تم تحديث إعدادات الإشعارات الفورية"
-            }.onFailure { err ->
-                _actionMessage.value = friendlyArabicError(err)
-            }
+            repository.updateNotificationSettings(notifyMessages, notifyGifts, notifyRewards, notifySupport, notifyAnnouncements)
+                .onSuccess { _actionMessage.value = "تم تحديث إعدادات الإشعارات الفورية" }
+                .onFailure { err -> _actionMessage.value = friendlyArabicError(err) }
         }
     }
 
@@ -248,16 +408,53 @@ class MainViewModel(
         NotificationHelper.showNotification(
             context = appContext,
             notifType = "ANNOUNCEMENT",
-            title = "اختبار إشعارات ASHRAF CHAT 💎",
-            body = "نظام الإشعارات الفورية (FCM) يعمل بنجاح على جهازك يا ${account.displayName}!"
+            title = "إشعار فيولا لايف 🪻",
+            body = "الإشعارات تعمل بنجاح يا ${account.displayName}!",
+            vibrate = account.vibrationEnabled
         )
-        _actionMessage.value = "تم إرسال إشعار تجريبي إلى جهازك"
+        _actionMessage.value = "تم إرسال إشعار تجريبي"
     }
 
-    fun addFriend(profile: PublicProfile) {
+    fun searchByReferralCode(code: String) {
         viewModelScope.launch {
-            repository.addFriend(profile)
-                .onSuccess { _actionMessage.value = "تمت إضافة ${profile.displayName} إلى الأصدقاء" }
+            _isBusy.value = true
+            repository.findUserByReferralCode(code)
+                .onSuccess { found ->
+                    _referralSearchResult.value = found
+                    if (found == null) _actionMessage.value = "لم يتم العثور على مستخدم بهذا الكود"
+                }
+                .onFailure { err -> _actionMessage.value = friendlyArabicError(err) }
+            _isBusy.value = false
+        }
+    }
+
+    fun sendFriendRequest(sender: UserAccount, target: PublicProfile) {
+        viewModelScope.launch {
+            repository.sendFriendRequest(sender, target)
+                .onSuccess { delivered ->
+                    // When target enabled "Disable Friendship", sender receives NOTHING
+                    if (delivered) {
+                        _actionMessage.value = "تم إرسال طلب الصداقة إلى ${target.displayName}"
+                    }
+                }
+                .onFailure { err ->
+                    _actionMessage.value = err.message ?: friendlyArabicError(err)
+                }
+        }
+    }
+
+    fun acceptFriendRequest(request: FriendRequest, myAccount: UserAccount) {
+        viewModelScope.launch {
+            repository.acceptFriendRequest(request, myAccount)
+                .onSuccess { _actionMessage.value = "أصبحتما أصدقاء الآن! يمكنك الدردشة وحذف الطلب متى شئت" }
+                .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
+        }
+    }
+
+    fun deleteFriendRequest(requestId: String) {
+        viewModelScope.launch {
+            repository.deleteFriendRequest(requestId)
+                .onSuccess { _actionMessage.value = "تم حذف طلب الصداقة" }
                 .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
         }
     }
@@ -270,10 +467,15 @@ class MainViewModel(
         }
     }
 
-    fun markNotificationRead(notifId: String) {
+    fun sendDirectMessage(sender: UserAccount, recipientUid: String, text: String, imageUrl: String = "") {
         viewModelScope.launch {
-            repository.markNotificationRead(notifId)
+            repository.sendDirectMessage(sender, recipientUid, text, imageUrl)
+                .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
         }
+    }
+
+    fun markNotificationRead(notifId: String) {
+        viewModelScope.launch { repository.markNotificationRead(notifId) }
     }
 
     fun createSupportTicket(userName: String, subject: String, description: String) {
@@ -298,10 +500,10 @@ class MainViewModel(
 
     // ---- Owner Controls ----
 
-    fun ownerGrantGems(target: UserAccount, amount: Long) {
+    fun ownerGrantBalance(target: UserAccount, gemsDelta: Long, pointsDelta: Long) {
         viewModelScope.launch {
             _isBusy.value = true
-            repository.ownerGrantGems(target, amount)
+            repository.ownerGrantBalance(target, gemsDelta, pointsDelta)
                 .onSuccess { _actionMessage.value = "تم تحديث رصيد ${target.displayName} بنجاح" }
                 .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
             _isBusy.value = false
@@ -312,7 +514,7 @@ class MainViewModel(
         viewModelScope.launch {
             repository.ownerSetUserBanned(target, banned)
                 .onSuccess {
-                    _actionMessage.value = if (banned) "تم حظر ${target.displayName} دائماً" else "تم فك الحظر عن ${target.displayName}"
+                    _actionMessage.value = if (banned) "تم حظر ${target.displayName} من التطبيق نهائياً" else "تم فك الحظر عن ${target.displayName}"
                 }
                 .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
         }

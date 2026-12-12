@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Ashraf Chat</string>
-    <string name="brand_title_en">ASHRAF CHAT</string>
-    <string name="brand_title_ar">أشرف شات</string>
-    <string name="brand_tagline">دردشة صوتية واجتماعية فاخرة</string>
+    <string name="app_name">فيولا لايف</string>
+    <string name="brand_title_en">Viola Live</string>
+    <string name="brand_title_ar">فيولا لايف</string>
+    <string name="brand_tagline">الإصدار الملكي 7.0 • مجالس الصوت والزهور والروليت</string>
     <string name="sign_in_google">تسجيل الدخول عبر Google</string>
     <string name="sign_out">تسجيل الخروج</string>
     <string name="nav_home">الرئيسية</string>
@@ -12,5 +12,5 @@
     <string name="nav_profile">حسابي</string>
     <string name="error_network_offline">تعذر الاتصال بالخادم، يرجى التحقق من الإنترنت</string>
     <string name="error_banned_title">تم حظر هذا الحساب</string>
-    <string name="error_banned_body">هذا الحساب محظور إدارياً ولا يمكنه الدخول إلى غرف ASHRAF CHAT.</string>
+    <string name="error_banned_body">هذا الحساب محظور إدارياً ولا يمكنه الدخول إلى غرف فيولا لايف.</string>
 </resources>

@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,11 +34,14 @@ fun WalletRewardsStoreScreen(
     isBusy: Boolean,
     initialTab: Int = 0,
     onClaimDailyReward: () -> Unit,
+    onClaimWheelPrize: (Long) -> Unit,
     onNavigateToRooms: () -> Unit
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    var showWheelDialog by remember { mutableStateOf(false) }
     val canClaimToday = account.lastClaimDayIndex < baghdadDayIndex
-    val dailyReward = if (account.parsedRole == UserRole.OWNER) 100_000L else 300L
+    val dailyGems = if (account.parsedRole == UserRole.OWNER) 100_000L else 20_000L
+    val dailyPoints = if (account.parsedRole == UserRole.OWNER) 100_000L else 20_000L
 
     val baghdadClock = remember {
         val sdf = SimpleDateFormat("hh:mm a • yyyy/MM/dd", Locale("ar"))
@@ -56,8 +60,8 @@ fun WalletRewardsStoreScreen(
 
         TabRow(selectedTabIndex = selectedTab) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("المحفظة") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("المكافأة") })
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("الهدايا") })
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("المكافآت") })
+            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("متجر الهدايا") })
         }
         Spacer(Modifier.height(12.dp))
 
@@ -71,35 +75,62 @@ fun WalletRewardsStoreScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.large,
-                            border = BorderStroke(1.2.dp, GoldRoyal.copy(alpha = 0.65f))
+                            border = BorderStroke(1.2.dp, MagentaNeon.copy(alpha = 0.65f))
                         ) {
                             Column(
                                 modifier = Modifier
-                                    .background(Brush.linearGradient(listOf(NavyElevated, NavyDeep, GoldDeep.copy(alpha = 0.35f))))
-                                    .padding(20.dp)
+                                    .background(Brush.linearGradient(listOf(ViolaElevated, ViolaSurface, GoldDeep.copy(alpha = 0.35f))))
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("الرصيد الحالي", style = MaterialTheme.typography.labelLarge, color = SilverMuted)
-                                Spacer(Modifier.height(6.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Icon(Icons.Filled.Diamond, contentDescription = null, tint = GoldBright, modifier = Modifier.size(34.dp))
-                                    Text(
-                                        text = "${formatGems(account.gems)} جوهرة",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = GoldBright,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                Text("أرصدتك الحالية في فيولا لايف", style = MaterialTheme.typography.labelLarge, color = PinkBlossom)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        color = ViolaNightDeep.copy(alpha = 0.7f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, PinkBlossom.copy(alpha = 0.5f))
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("⭐ النقاط", style = MaterialTheme.typography.labelSmall, color = PinkBlossom)
+                                            Text(
+                                                text = formatGems(account.points),
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                color = WhiteCrisp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        color = ViolaNightDeep.copy(alpha = 0.7f),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.5f))
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("💎 الجواهر", style = MaterialTheme.typography.labelSmall, color = GoldBright)
+                                            Text(
+                                                text = formatGems(account.gems),
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                color = GoldBright,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                 }
-                                Spacer(Modifier.height(12.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("إجمالي المكتسب: ${formatGems(account.totalGemsEarned)}", style = MaterialTheme.typography.bodySmall, color = EmeraldOnline)
-                                    Text("إجمالي المصروف: ${formatGems(account.totalGemsSpent)}", style = MaterialTheme.typography.bodySmall, color = GoldRoyal)
+                                    Text("مكتسب النقاط: ${formatGems(account.totalPointsEarned)}", style = MaterialTheme.typography.labelSmall, color = EmeraldOnline)
+                                    Text("مكتسب الجواهر: ${formatGems(account.totalGemsEarned)}", style = MaterialTheme.typography.labelSmall, color = GoldRoyal)
                                 }
                             }
                         }
                     }
 
                     item {
-                        Text("سجل عمليات الجواهر", style = MaterialTheme.typography.titleMedium)
+                        Text("سجل الحركات المالية", style = MaterialTheme.typography.titleMedium)
                     }
 
                     if (transactions.isEmpty()) {
@@ -108,12 +139,13 @@ fun WalletRewardsStoreScreen(
                                 EmptyStateView(
                                     icon = Icons.Filled.ReceiptLong,
                                     title = "لا توجد عمليات بعد",
-                                    subtitle = "استلم مكافأتك اليومية أو أرسل الهدايا ليظهر السجل الكامل هنا."
+                                    subtitle = "استلم مكافأتك اليومية أو أدر عجلة الحظ أو شارك في الروليت ليظهر السجل هنا."
                                 )
                             }
                         }
                     } else {
                         items(transactions, key = { it.id }) { tx ->
+                            val unit = if (tx.currency == GiftCurrency.POINTS.name) "⭐" else "💎"
                             LuxuryCard(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -125,7 +157,7 @@ fun WalletRewardsStoreScreen(
                                         Text(formatBaghdadDateTime(tx.createdAt), style = MaterialTheme.typography.labelSmall, color = SilverMuted)
                                     }
                                     Text(
-                                        text = if (tx.amount >= 0) "+${formatGems(tx.amount)} 💎" else "${formatGems(tx.amount)} 💎",
+                                        text = if (tx.amount >= 0) "+${formatGems(tx.amount)} $unit" else "${formatGems(tx.amount)} $unit",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (tx.amount >= 0) EmeraldOnline else RubyAlert,
                                         fontWeight = FontWeight.Bold
@@ -149,18 +181,18 @@ fun WalletRewardsStoreScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = GoldBright, modifier = Modifier.size(56.dp))
+                                Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = GoldBright, modifier = Modifier.size(54.dp))
                                 Text("المكافأة اليومية بتوقيت بغداد", style = MaterialTheme.typography.titleLarge, color = GoldBright)
-                                Text("التوقيت الحالي في بغداد: $baghdadClock", style = MaterialTheme.typography.bodySmall, color = SilverMuted)
+                                Text("التوقيت في بغداد: $baghdadClock", style = MaterialTheme.typography.bodySmall, color = SilverMuted)
                                 Surface(
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
                                     Text(
                                         text = if (account.parsedRole == UserRole.OWNER)
-                                            "مكافأة المالك (OWNER): ${formatGems(100_000L)} جوهرة يومياً"
+                                            "مكافأة المالك (#1): ${formatGems(100_000L)} نقطة + ${formatGems(100_000L)} جوهرة يومياً"
                                         else
-                                            "مكافأة العضو اليومية: ${formatGems(dailyReward)} جوهرة يومياً",
+                                            "مكافأة العضو: ${formatGems(dailyPoints)} نقطة + ${formatGems(dailyGems)} جوهرة يومياً",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = GoldBright,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -178,10 +210,37 @@ fun WalletRewardsStoreScreen(
                             }
                         }
                     }
+
+                    item {
+                        LuxuryCard(highlightGold = true, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("🎡 عجلة الحظ الإضافية", style = MaterialTheme.typography.titleLarge, color = PinkBlossom, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "أدر عجلة الحظ واربح نقاطاً مجانية فورية لدخول الروليت وإرسال الطيور والسيارات الفاخرة!",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WhiteCrisp
+                                )
+                                GoldPrimaryButton(
+                                    text = "فتح عجلة الحظ",
+                                    icon = Icons.Filled.Casino,
+                                    testTag = "wallet_open_wheel_button",
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { showWheelDialog = true }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
             2 -> {
+                val pointsGifts = remember { GiftCatalogItem.entries.filter { it.currency == GiftCurrency.POINTS } }
+                val gemsGifts = remember { GiftCatalogItem.entries.filter { it.currency == GiftCurrency.GEMS } }
+
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
@@ -194,45 +253,30 @@ fun WalletRewardsStoreScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("متجر الهدايا الفاخرة", style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                                    Text("متجر الهدايا المتحركة والعابرة للغرف", style = MaterialTheme.typography.titleMedium, color = GoldBright)
                                     Text(
-                                        text = "هدايا ثابتة أنيقة يمكنك إرسالها للأعضاء داخل الغرف.",
+                                        text = "هدايا النقاط القيمة (السيارة، الصقر، الطائر) تطير وتظهر للجميع في كل الغرف!",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = SilverMuted
                                     )
                                 }
                                 TextButton(onClick = onNavigateToRooms) {
-                                    Text("اختر غرفة للإرسال", color = GoldRoyal)
+                                    Text("أرسل داخل غرفة", color = PinkBlossom)
                                 }
                             }
                         }
                     }
-                    items(GiftCatalogItem.entries, key = { it.key }) { gift ->
-                        LuxuryCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Surface(
-                                        modifier = Modifier.size(52.dp),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = NavyElevated
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(gift.emoji, fontSize = 28.sp)
-                                        }
-                                    }
-                                    Column {
-                                        Text(gift.arabicName, style = MaterialTheme.typography.titleMedium)
-                                        Text(gift.descriptionAr, style = MaterialTheme.typography.bodySmall, color = SilverMuted)
-                                    }
-                                }
-                                GemChip(gems = gift.priceGems)
-                            }
-                        }
+
+                    item { Text("هدايا النقاط المتحركة ⭐", style = MaterialTheme.typography.titleMedium, color = PinkBlossom) }
+                    items(pointsGifts, key = { it.key }) { gift ->
+                        GiftCatalogRowCard(gift)
                     }
+
+                    item { Text("هدايا الجواهر الفاخرة 💎", style = MaterialTheme.typography.titleMedium, color = GoldBright) }
+                    items(gemsGifts, key = { it.key }) { gift ->
+                        GiftCatalogRowCard(gift)
+                    }
+
                     item {
                         Text("سجل الهدايا المستلمة (${receivedGifts.size})", style = MaterialTheme.typography.titleMedium)
                     }
@@ -245,6 +289,7 @@ fun WalletRewardsStoreScreen(
                     } else {
                         items(receivedGifts, key = { it.id }) { rg ->
                             val item = GiftCatalogItem.fromKey(rg.giftKey)
+                            val unit = if (rg.currency == GiftCurrency.POINTS.name) "⭐" else "💎"
                             LuxuryCard(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -258,12 +303,60 @@ fun WalletRewardsStoreScreen(
                                             Text("غرفة: ${rg.roomName} • ${formatBaghdadDateTime(rg.createdAt)}", style = MaterialTheme.typography.labelSmall, color = SilverMuted)
                                         }
                                     }
-                                    Text("${formatGems(rg.cost)} 💎", color = GoldBright, style = MaterialTheme.typography.labelMedium)
+                                    Text("${formatGems(rg.cost)} $unit", color = GoldBright, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showWheelDialog) {
+        WheelOfFortuneDialog(
+            onDismiss = { showWheelDialog = false },
+            onPrizeWon = onClaimWheelPrize
+        )
+    }
+}
+
+@Composable
+private fun GiftCatalogRowCard(gift: GiftCatalogItem) {
+    LuxuryCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    modifier = Modifier.size(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = ViolaElevated
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(gift.emoji, fontSize = 28.sp)
+                    }
+                }
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(gift.arabicName, style = MaterialTheme.typography.titleMedium)
+                        if (gift.isGlobalBroadcast) {
+                            Text("🌍", fontSize = 13.sp)
+                        }
+                    }
+                    Text(gift.descriptionAr, style = MaterialTheme.typography.bodySmall, color = SilverMuted)
+                }
+            }
+            if (gift.currency == GiftCurrency.POINTS) {
+                PointsChip(points = gift.price)
+            } else {
+                GemChip(gems = gift.price)
             }
         }
     }

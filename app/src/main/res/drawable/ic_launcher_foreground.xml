@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_ashraf_logo"
+        android:drawable="@drawable/img_viola_icon_1797060521895"
         android:gravity="center" />
 </layer-list>

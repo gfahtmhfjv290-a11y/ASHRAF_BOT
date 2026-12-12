@@ -1,13 +1,22 @@
-
 package com.example.ui.screens
 
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -24,6 +33,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -31,24 +43,37 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.AccountPasswordHelper
 import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
+import com.example.data.startPhoneVerification
+import com.example.data.verifyPhoneOtpCode
+import com.example.model.CountryDialCode
+import com.example.model.LocalAppLabels
+import com.example.model.WorldCountries
 import com.example.ui.components.GoldPrimaryButton
 import com.example.ui.components.LuxuryCard
-import com.example.ui.theme.GoldBright
-import com.example.ui.theme.GoldRoyal
-import com.example.ui.theme.NavyDeep
-import com.example.ui.theme.NavyMidnight
-import com.example.ui.theme.RubyAlert
+import com.example.ui.theme.*
 
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
+    val labels = LocalAppLabels.current
     val scale = remember { Animatable(0.84f) }
     val alpha = remember { Animatable(0f) }
+    val haloTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "splash_halo")
+    val haloPulse by haloTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.09f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = tween(1100),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "halo_scale"
+    )
 
     LaunchedEffect(Unit) {
         scale.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-        alpha.animateTo(1f, animationSpec = tween(450))
+        alpha.animateTo(1f, animationSpec = tween(420))
         kotlinx.coroutines.delay(950)
         onFinished()
     }
@@ -58,7 +83,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(NavyMidnight, NavyDeep, MaterialTheme.colorScheme.surfaceVariant)
+                    listOf(ViolaNightDeep, ViolaRoyalBg, ViolaSurface)
                 )
             )
             .safeDrawingPadding(),
@@ -71,51 +96,65 @@ fun SplashScreen(onFinished: () -> Unit) {
                 .alpha(alpha.value)
                 .padding(24.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(164.dp),
-                shape = CircleShape,
-                color = NavyMidnight,
-                border = BorderStroke(2.dp, GoldRoyal.copy(alpha = 0.7f)),
-                shadowElevation = 16.dp
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_splash_crest),
-                    contentDescription = stringResource(R.string.brand_title_en),
-                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                    contentScale = ContentScale.Crop
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(188.dp)
+                        .scale(haloPulse)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(MagentaNeon.copy(alpha = 0.36f), VioletLight.copy(alpha = 0.10f), androidx.compose.ui.graphics.Color.Transparent)
+                            )
+                        )
                 )
+                Surface(
+                    modifier = Modifier.size(164.dp),
+                    shape = CircleShape,
+                    color = ViolaNightDeep,
+                    border = BorderStroke(3.dp, GoldBright.copy(alpha = 0.85f)),
+                    shadowElevation = 20.dp
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_viola_brand_1797060522006),
+                        contentDescription = labels.appTitle,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.brand_title_en),
+                text = "VIOLA LIVE",
                 style = MaterialTheme.typography.displaySmall,
                 color = GoldBright,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.brand_title_ar),
+                text = labels.appTitle,
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
+                color = PinkBlossom
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.brand_tagline),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(14.dp))
             Surface(
-                color = GoldRoyal.copy(alpha = 0.16f),
+                color = MagentaNeon.copy(alpha = 0.22f),
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.6f))
+                border = BorderStroke(1.2.dp, GoldBright.copy(alpha = 0.7f))
             ) {
                 Text(
-                    text = "الإصدار ${BuildConfig.VERSION_NAME}",
+                    text = "👑 الإصدار الذهبي • v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.labelMedium,
                     color = GoldBright,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
         }
@@ -124,7 +163,8 @@ fun SplashScreen(onFinished: () -> Unit) {
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onOpenForgotPassword: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -134,6 +174,17 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingAuto by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var authTabIndex by remember { mutableIntStateOf(0) } // 0 = Phone (All Countries), 1 = Google
+    var selectedCountry by remember { mutableStateOf(WorldCountries.all.first()) }
+    var showCountryPicker by remember { mutableStateOf(false) }
+    var phoneInput by remember { mutableStateOf("") }
+    var verificationId by remember { mutableStateOf<String?>(null) }
+    var otpCode by remember { mutableStateOf("") }
+    val savedCreds = remember(context) { AccountPasswordHelper.getSavedAccountCredentials(context) }
+    var savedPasswordInput by remember { mutableStateOf("") }
+    var savedPasswordVisible by remember { mutableStateOf(false) }
+    var savedPasswordStatus by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -155,7 +206,7 @@ fun AuthScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(NavyMidnight, NavyDeep, MaterialTheme.colorScheme.surfaceVariant)
+                    listOf(ViolaNightDeep, ViolaRoyalBg, ViolaSurface)
                 )
             )
             .safeDrawingPadding()
@@ -163,66 +214,230 @@ fun AuthScreen(
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                modifier = Modifier.size(120.dp),
+                modifier = Modifier.size(112.dp),
                 shape = CircleShape,
-                border = BorderStroke(2.dp, GoldRoyal.copy(alpha = 0.75f))
+                border = BorderStroke(2.5.dp, GoldRoyal.copy(alpha = 0.85f))
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_splash_crest),
-                    contentDescription = "شعار أشرف شات",
+                    painter = painterResource(id = R.drawable.img_viola_brand_1797060522006),
+                    contentDescription = "فيولا لايف",
                     modifier = Modifier.fillMaxSize().clip(CircleShape),
                     contentScale = ContentScale.Crop
                 )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
-                text = "ASHRAF CHAT",
-                style = MaterialTheme.typography.displaySmall,
-                color = GoldBright
+                text = "فيولا لايف • VIOLA LIVE",
+                style = MaterialTheme.typography.headlineMedium,
+                color = GoldBright,
+                fontWeight = FontWeight.Bold
             )
             Text(
-                text = "أشرف شات • مجالس الصوت والدردشة • v${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                text = "مجالس الصوت • الروليت • عجلة الحظ • v${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = PinkBlossom,
+                textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(18.dp))
 
             LuxuryCard(highlightGold = true, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "مرحباً بك في عالم ASHRAF CHAT",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = GoldBright
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "سجّل دخولك بأمان عبر حساب Google واستمتع بالدردشة المباشرة والتواصل مع الأصدقاء بالصوت والكتابة داخل غرف تفاعلية، وتعرّف على أصدقاء جدد، واجمع الجواهر اليومية بتوقيت بغداد وأرسل الهدايا الفاخرة.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(16.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FeaturePill(Icons.Filled.Mic, "صوت WebRTC مباشر", Modifier.weight(1f))
-                    FeaturePill(Icons.Filled.Diamond, "مكافآت يومية", Modifier.weight(1f))
+                    FilterChip(
+                        selected = authTabIndex == 0,
+                        onClick = { authTabIndex = 0; errorMessage = null },
+                        label = { Text("برقم الهاتف (كل الدول)") },
+                        leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.weight(1f).testTag("auth_tab_phone")
+                    )
+                    FilterChip(
+                        selected = authTabIndex == 1,
+                        onClick = { authTabIndex = 1; errorMessage = null },
+                        label = { Text("حساب Google") },
+                        leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.weight(1f).testTag("auth_tab_google")
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    FeaturePill(Icons.Filled.CardGiftcard, "متجر هدايا فاخرة", Modifier.weight(1f))
-                    FeaturePill(Icons.Filled.VerifiedUser, "حماية سحابية كاملة", Modifier.weight(1f))
+
+                Spacer(Modifier.height(14.dp))
+
+                if (authTabIndex == 0) {
+                    Text(
+                        text = "الدخول برقم الهاتف لجميع دول العالم",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = GoldBright
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    OutlinedCard(
+                        onClick = { showCountryPicker = true },
+                        modifier = Modifier.fillMaxWidth().testTag("country_picker_button"),
+                        border = BorderStroke(1.dp, MagentaNeon.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(selectedCountry.flag, style = MaterialTheme.typography.titleLarge)
+                                Column {
+                                    Text(selectedCountry.nameAr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                    Text("رمز الدولة: ${selectedCountry.dialCode}", style = MaterialTheme.typography.labelSmall, color = PinkBlossom)
+                                }
+                            }
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "اختر الدولة", tint = GoldBright)
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    if (verificationId == null) {
+                        OutlinedTextField(
+                            value = phoneInput,
+                            onValueChange = { phoneInput = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("رقم الهاتف بدون الصفر الأول") },
+                            placeholder = { Text("7701234567") },
+                            prefix = { Text("${selectedCountry.dialCode} ", color = GoldBright, fontWeight = FontWeight.Bold) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("phone_number_input")
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        GoldPrimaryButton(
+                            text = if (isCheckingAuto) "جارٍ التحقق..." else "إرسال رمز التحقق SMS",
+                            icon = Icons.Filled.Sms,
+                            loading = isLoading || isCheckingAuto,
+                            testTag = "send_phone_code_button",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val digits = phoneInput.trimStart('0').trim()
+                                if (digits.length < 6) {
+                                    errorMessage = "أدخل رقم هاتف صحيح"
+                                    return@GoldPrimaryButton
+                                }
+                                errorMessage = null
+                                isLoading = true
+                                val fullE164 = "${selectedCountry.dialCode}$digits"
+                                startPhoneVerification(
+                                    context = context,
+                                    phoneNumberE164 = fullE164,
+                                    scope = authScope,
+                                    onCodeSent = { vid ->
+                                        isLoading = false
+                                        verificationId = vid
+                                    },
+                                    onAutoVerified = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    }
+                                )
+                            }
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = otpCode,
+                            onValueChange = { otpCode = it.filter { ch -> ch.isDigit() }.take(6) },
+                            label = { Text("رمز التحقق المكون من 6 أرقام") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("otp_code_input")
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        GoldPrimaryButton(
+                            text = "تأكيد الرمز والدخول",
+                            icon = Icons.Filled.Verified,
+                            loading = isLoading,
+                            testTag = "verify_otp_button",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val vid = verificationId ?: return@GoldPrimaryButton
+                                if (otpCode.length < 6) {
+                                    errorMessage = "أدخل رمز التحقق كاملاً"
+                                    return@GoldPrimaryButton
+                                }
+                                isLoading = true
+                                errorMessage = null
+                                verifyPhoneOtpCode(
+                                    verificationId = vid,
+                                    smsCode = otpCode,
+                                    scope = authScope,
+                                    onSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    }
+                                )
+                            }
+                        )
+                        TextButton(
+                            onClick = { verificationId = null; otpCode = ""; errorMessage = null },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text("تغيير رقم الهاتف", color = PinkBlossom)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "الدخول السريع بحساب Google",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = GoldBright
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "سجّل دخولك عبر حساب Google، ثم أكمل اسمك وكود الإحالة الخاص بك.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    GoldPrimaryButton(
+                        text = if (isCheckingAuto) "جارٍ التحقق من الجلسة..." else stringResource(R.string.sign_in_google),
+                        icon = Icons.Filled.Login,
+                        loading = isLoading || isCheckingAuto,
+                        testTag = "google_sign_in_button",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            errorMessage = null
+                            isLoading = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    isLoading = false
+                                    errorMessage = msg
+                                },
+                                scope = authScope,
+                                onAuthCancelled = { msg ->
+                                    isLoading = false
+                                    errorMessage = msg
+                                }
+                            )
+                        }
+                    )
                 }
 
                 if (errorMessage != null) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                     Surface(
                         color = RubyAlert.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(12.dp),
@@ -237,65 +452,173 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
-                GoldPrimaryButton(
-                    text = if (isCheckingAuto) "جارٍ التحقق من الجلسة..." else stringResource(R.string.sign_in_google),
-                    icon = Icons.Filled.Login,
-                    loading = isLoading || isCheckingAuto,
-                    testTag = "google_sign_in_button",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = authScope,
-                            onAuthCancelled = { msg ->
-                                isLoading = false
-                                errorMessage = msg
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = onOpenForgotPassword,
+                    modifier = Modifier.fillMaxWidth().testTag("forgot_password_button")
+                ) {
+                    Icon(Icons.Filled.LockReset, contentDescription = null, tint = GoldBright, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "لقد نسيت كلمة المرور؟ استرجاع الحساب وتغييرها",
+                        color = GoldBright,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (savedCreds != null) {
+                Spacer(Modifier.height(14.dp))
+                LuxuryCard(modifier = Modifier.fillMaxWidth().testTag("saved_password_login_card")) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Key, contentDescription = null, tint = GoldBright)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "الدخول بالحساب المحفوظ بكلمة المرور",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = GoldBright
+                            )
+                            Text(
+                                text = "${savedCreds.displayName.ifBlank { "حسابك" }} • كود #${savedCreds.referralCode} • ${savedCreds.contact}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PinkBlossom
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = savedPasswordInput,
+                        onValueChange = { savedPasswordInput = it.take(64) },
+                        label = { Text("أدخل كلمة المرور لاستعادة بياناتك") },
+                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = PinkBlossom) },
+                        trailingIcon = {
+                            IconButton(onClick = { savedPasswordVisible = !savedPasswordVisible }) {
+                                Icon(
+                                    if (savedPasswordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = "إظهار أو إخفاء كلمة المرور"
+                                )
                             }
+                        },
+                        visualTransformation = if (savedPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("saved_login_password_input")
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (AccountPasswordHelper.verifyPassword(savedPasswordInput, savedCreds.passwordHash)) {
+                                if (savedCreds.contact.contains("@")) {
+                                    authTabIndex = 1
+                                    savedPasswordStatus = "✓ تم التحقق من كلمة المرور لـ ${savedCreds.contact} — اضغط زر Google بالأسفل لإكمال الدخول"
+                                } else {
+                                    authTabIndex = 0
+                                    WorldCountries.all.firstOrNull { it.dialCode == savedCreds.countryCode }?.let {
+                                        selectedCountry = it
+                                    }
+                                    val stripped = savedCreds.contact
+                                        .removePrefix(savedCreds.countryCode)
+                                        .filter { ch -> ch.isDigit() }
+                                    phoneInput = stripped.ifBlank { savedCreds.contact.filter { ch -> ch.isDigit() } }
+                                    savedPasswordStatus = "✓ تم التحقق من كلمة المرور وتعبئة رقم هاتفك — اضغط إرسال رمز SMS"
+                                }
+                                errorMessage = null
+                            } else {
+                                savedPasswordStatus = null
+                                errorMessage = "كلمة المرور المدخلة غير صحيحة"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("unlock_saved_credentials_button")
+                    ) {
+                        Text("تعبئة معلومات الدخول المحفوظة", color = GoldBright, fontWeight = FontWeight.Bold)
+                    }
+                    if (savedPasswordStatus != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = savedPasswordStatus ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EmeraldOnline
                         )
                     }
-                )
+                    TextButton(
+                        onClick = onOpenForgotPassword,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).testTag("saved_forgot_password_button")
+                    ) {
+                        Text("نسيت كلمة المرور؟ استرجاع برقم الهاتف أو البريد", color = PinkBlossom)
+                    }
+                }
             }
         }
+    }
+
+    if (showCountryPicker) {
+        CountryPickerDialog(
+            onDismiss = { showCountryPicker = false },
+            onSelect = {
+                selectedCountry = it
+                showCountryPicker = false
+            }
+        )
     }
 }
 
 @Composable
-private fun FeaturePill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    modifier: Modifier = Modifier
+fun CountryPickerDialog(
+    onDismiss: () -> Unit,
+    onSelect: (CountryDialCode) -> Unit
 ) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = GoldRoyal, modifier = Modifier.size(16.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+    var search by remember { mutableStateOf("") }
+    val filtered = remember(search) {
+        val q = search.trim().lowercase()
+        if (q.isEmpty()) WorldCountries.all
+        else WorldCountries.all.filter {
+            it.nameAr.lowercase().contains(q) ||
+                it.nameEn.lowercase().contains(q) ||
+                it.dialCode.contains(q)
         }
     }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("اختر الدولة", color = GoldBright) },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 420.dp)) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = { Text("ابحث باسم الدولة أو الرمز") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(filtered, key = { "${it.nameEn}_${it.dialCode}" }) { country ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelect(country) }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(country.flag, style = MaterialTheme.typography.titleMedium)
+                                Text("${country.nameAr} (${country.nameEn})", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Text(country.dialCode, color = GoldBright, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("إغلاق") }
+        }
+    )
 }
 
 @Composable
@@ -303,7 +626,7 @@ fun BannedAccountScreen(onSignOut: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NavyMidnight)
+            .background(ViolaNightDeep)
             .safeDrawingPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center

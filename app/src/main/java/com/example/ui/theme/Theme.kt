@@ -1,5 +1,6 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -10,68 +11,68 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 
-private val AshrafDarkColorScheme = darkColorScheme(
-    primary = GoldRoyal,
-    onPrimary = NavyMidnight,
-    primaryContainer = GoldSoft,
+private val ViolaDarkColorScheme = darkColorScheme(
+    primary = VioletNeon,
+    onPrimary = VioletMidnight,
+    primaryContainer = PurpleGlowSoft,
     onPrimaryContainer = GoldBright,
-    secondary = CyanVoice,
-    onSecondary = NavyMidnight,
-    secondaryContainer = NavyElevated,
+    secondary = RosePink,
+    onSecondary = WhiteCrisp,
+    secondaryContainer = VioletElevated,
     onSecondaryContainer = WhiteCrisp,
-    tertiary = GoldBright,
-    onTertiary = NavyMidnight,
-    background = NavyMidnight,
+    tertiary = GoldRoyal,
+    onTertiary = VioletMidnight,
+    background = VioletMidnight,
     onBackground = WhiteCrisp,
-    surface = NavyDeep,
+    surface = VioletDeep,
     onSurface = WhiteCrisp,
-    surfaceVariant = NavySurface,
+    surfaceVariant = VioletSurface,
     onSurfaceVariant = SilverMuted,
-    outline = NavyBorder,
-    outlineVariant = NavyElevated,
+    outline = VioletBorder,
+    outlineVariant = VioletElevated,
     error = RubyAlert,
     onError = WhiteCrisp
 )
 
-private val AshrafLightColorScheme = lightColorScheme(
-    primary = NavyDeep,
+private val ViolaLightColorScheme = lightColorScheme(
+    primary = VioletDeep,
     onPrimary = GoldBright,
-    primaryContainer = GoldBright.copy(alpha = 0.25f),
-    onPrimaryContainer = NavyMidnight,
-    secondary = GoldDeep,
+    primaryContainer = VioletNeon.copy(alpha = 0.24f),
+    onPrimaryContainer = VioletMidnight,
+    secondary = RosePink,
     onSecondary = WhiteCrisp,
     secondaryContainer = LightSurfaceVariant,
-    onSecondaryContainer = NavyMidnight,
+    onSecondaryContainer = VioletMidnight,
     tertiary = GoldRoyal,
-    onTertiary = NavyMidnight,
+    onTertiary = VioletMidnight,
     background = LightBg,
-    onBackground = NavyMidnight,
+    onBackground = VioletMidnight,
     surface = LightSurface,
-    onSurface = NavyMidnight,
+    onSurface = VioletMidnight,
     surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1),
+    onSurfaceVariant = Color(0xFF5B3F85),
+    outline = Color(0xFFD8C6F5),
     error = RubyAlert,
     onError = WhiteCrisp
 )
 
 val AshrafShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 @Composable
 fun AshrafChatTheme(
     darkTheme: Boolean = true,
+    layoutDirection: LayoutDirection = LayoutDirection.Rtl,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) AshrafDarkColorScheme else AshrafLightColorScheme
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    val colorScheme = if (darkTheme) ViolaDarkColorScheme else ViolaLightColorScheme
+    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AshrafTypography,

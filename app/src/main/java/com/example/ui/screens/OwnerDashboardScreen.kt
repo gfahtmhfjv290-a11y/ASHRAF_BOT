@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -12,14 +13,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.model.*
 import com.example.ui.components.*
-import com.example.ui.theme.EmeraldOnline
-import com.example.ui.theme.GoldBright
-import com.example.ui.theme.GoldRoyal
-import com.example.ui.theme.RubyAlert
-import com.example.ui.theme.SilverMuted
+import com.example.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,7 +28,7 @@ fun OwnerDashboardScreen(
     supportTickets: List<SupportTicket>,
     appConfig: AppConfig,
     isBusy: Boolean,
-    onGrantGems: (UserAccount, Long) -> Unit,
+    onGrantBalance: (UserAccount, gemsDelta: Long, pointsDelta: Long) -> Unit,
     onSetBanned: (UserAccount, Boolean) -> Unit,
     onSetModerator: (UserAccount, Boolean) -> Unit,
     onCloseOrDeleteRoom: (String, Boolean) -> Unit,
@@ -55,14 +53,14 @@ fun OwnerDashboardScreen(
             }
         ) { padding ->
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("هذه اللوحة مخصصة للمالك (OWNER) فقط.")
+                Text("هذه اللوحة مخصصة للمالك (OWNER #1) فقط.")
             }
         }
         return
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var gemTargetUser by remember { mutableStateOf<UserAccount?>(null) }
+    var balanceTargetUser by remember { mutableStateOf<UserAccount?>(null) }
 
     Scaffold(
         topBar = {
@@ -70,7 +68,7 @@ fun OwnerDashboardScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = GoldBright)
-                        Text("لوحة تحكم المالك", color = GoldBright)
+                        Text("لوحة تحكم المالك (#1)", color = GoldBright)
                     }
                 },
                 navigationIcon = {
@@ -109,15 +107,32 @@ fun OwnerDashboardScreen(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        AvatarView(avatarKey = user.avatarKey, avatarUrl = user.avatarUrl, size = 44.dp, online = user.online)
+                                        AvatarView(
+                                            avatarKey = user.avatarKey,
+                                            avatarUrl = user.avatarUrl,
+                                            size = 44.dp,
+                                            online = user.online,
+                                            frameKey = user.avatarFrameKey
+                                        )
                                         Column {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(user.displayName, style = MaterialTheme.typography.titleSmall)
+                                                Text(user.displayName, style = MaterialTheme.typography.titleSmall, color = nameColorFromKey(user.nameColorKey))
                                                 RoleBadge(user.parsedRole)
                                             }
-                                            Text("${user.email} • ${formatGems(user.gems)} 💎", style = MaterialTheme.typography.bodySmall, color = GoldRoyal)
+                                            Text(
+                                                text = "كود #${user.referralCode.ifBlank { "---" }} • ⭐ ${formatGems(user.points)} • 💎 ${formatGems(user.gems)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = GoldBright
+                                            )
+                                            if (user.phoneNumber.isNotBlank() || user.email.isNotBlank()) {
+                                                Text(
+                                                    text = user.phoneNumber.ifBlank { user.email },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SilverMuted
+                                                )
+                                            }
                                             if (user.banned) {
-                                                Text("محظور دائماً", style = MaterialTheme.typography.labelSmall, color = RubyAlert)
+                                                Text("محظور نهائياً من التطبيق", style = MaterialTheme.typography.labelSmall, color = RubyAlert)
                                             }
                                         }
                                     }
@@ -128,10 +143,10 @@ fun OwnerDashboardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
-                                        onClick = { gemTargetUser = user },
+                                        onClick = { balanceTargetUser = user },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("الجواهر", style = MaterialTheme.typography.labelSmall)
+                                        Text("النقاط والجواهر", style = MaterialTheme.typography.labelSmall)
                                     }
                                     if (!isOwnerTarget) {
                                         OutlinedButton(
@@ -175,7 +190,7 @@ fun OwnerDashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(room.name, style = MaterialTheme.typography.titleMedium, color = GoldBright)
+                                        Text("${room.name} (#${room.roomCode})", style = MaterialTheme.typography.titleMedium, color = GoldBright)
                                         Text("المنشئ: ${room.creatorName} • الأعضاء: ${room.memberCount}", style = MaterialTheme.typography.bodySmall, color = SilverMuted)
                                     }
                                     Row {
@@ -284,7 +299,7 @@ fun OwnerDashboardScreen(
                                         onUpdateAppConfig(
                                             roomFee.toLongOrNull() ?: 50_000L,
                                             ownerReward.toLongOrNull() ?: 100_000L,
-                                            userReward.toLongOrNull() ?: 300L,
+                                            userReward.toLongOrNull() ?: 20_000L,
                                             maintenance
                                         )
                                     }
@@ -319,18 +334,29 @@ fun OwnerDashboardScreen(
         }
     }
 
-    gemTargetUser?.let { target ->
-        var amountText by remember { mutableStateOf("1000") }
+    balanceTargetUser?.let { target ->
+        var gemsDeltaText by remember { mutableStateOf("0") }
+        var pointsDeltaText by remember { mutableStateOf("5000") }
         AlertDialog(
-            onDismissRequest = { gemTargetUser = null },
-            title = { Text("إدارة جواهر ${target.displayName}", color = GoldBright) },
+            onDismissRequest = { balanceTargetUser = null },
+            containerColor = ViolaNightDeep,
+            title = { Text("إدارة رصيد ${target.displayName}", color = GoldBright) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("الرصيد الحالي: ${formatGems(target.gems)} جوهرة")
+                    Text("النقاط الحالية: ⭐ ${formatGems(target.points)} • الجواهر: 💎 ${formatGems(target.gems)}")
                     OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '-' } },
-                        label = { Text("الكمية (+ للمنح أو - للخصم)") },
+                        value = pointsDeltaText,
+                        onValueChange = { pointsDeltaText = it.filter { ch -> ch.isDigit() || ch == '-' } },
+                        label = { Text("تعديل النقاط (+ للمنح أو - للخصم)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = gemsDeltaText,
+                        onValueChange = { gemsDeltaText = it.filter { ch -> ch.isDigit() || ch == '-' } },
+                        label = { Text("تعديل الجواهر (+ للمنح أو - للخصم)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -338,16 +364,19 @@ fun OwnerDashboardScreen(
             },
             confirmButton = {
                 GoldPrimaryButton(
-                    text = "تأكيد",
+                    text = "تأكيد التحديث",
                     onClick = {
-                        val amt = amountText.toLongOrNull() ?: 0L
-                        if (amt != 0L) onGrantGems(target, amt)
-                        gemTargetUser = null
+                        val gDelta = gemsDeltaText.toLongOrNull() ?: 0L
+                        val pDelta = pointsDeltaText.toLongOrNull() ?: 0L
+                        if (gDelta != 0L || pDelta != 0L) {
+                            onGrantBalance(target, gDelta, pDelta)
+                        }
+                        balanceTargetUser = null
                     }
                 )
             },
             dismissButton = {
-                TextButton(onClick = { gemTargetUser = null }) { Text("إلغاء") }
+                TextButton(onClick = { balanceTargetUser = null }) { Text("إلغاء") }
             }
         )
     }

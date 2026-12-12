@@ -38,14 +38,23 @@ class RoomViewModel(
     private val _recentGiftBanner = MutableStateFlow<RoomMessage?>(null)
     val recentGiftBanner: StateFlow<RoomMessage?> = _recentGiftBanner.asStateFlow()
 
+    private val _joinToastName = MutableStateFlow<String?>(null)
+    val joinToastName: StateFlow<String?> = _joinToastName.asStateFlow()
+
+    private val _musicMutedLocally = MutableStateFlow(false)
+    val musicMutedLocally: StateFlow<Boolean> = _musicMutedLocally.asStateFlow()
+
     private val _isRoomBusy = MutableStateFlow(false)
     val isRoomBusy: StateFlow<Boolean> = _isRoomBusy.asStateFlow()
+
+    // Track per-visit entry time so when you leave a room, old messages disappear from your view
+    private val _sessionJoinTimeMs = MutableStateFlow(0L)
 
     private var lastShownGiftMsgId: String? = null
     private var initialMessagesLoadedForRoom: String? = null
     private val seenMessageIds = mutableSetOf<String>()
-
-    private var listenerMutedMusic = false
+    private var initialMembersLoadedForRoom: String? = null
+    private val knownMemberIds = mutableSetOf<String>()
 
     val musicManager = RoomMusicManager(appContext)
     val musicState: StateFlow<RoomMusicState> = musicManager.state
@@ -63,6 +72,8 @@ class RoomViewModel(
         }
     )
 
+    val micsMutedLocally: StateFlow<Boolean> = voiceManager.incomingMuted
+
     val roomsState: StateFlow<UiState<List<ChatRoom>>> = roomRepository.observeActiveRooms()
         .map<List<ChatRoom>, UiState<List<ChatRoom>>> { UiState.Success(it) }
         .catch { error ->
@@ -73,12 +84,20 @@ class RoomViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
+    val globalGiftEvents: StateFlow<List<GlobalGiftEvent>> = roomRepository.observeGlobalGiftEvents()
+        .catch { error ->
+            val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsError == null && error is CancellationException) throw error
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     val activeRoom: StateFlow<ChatRoom?> = _activeRoomId
         .flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(null)
             else roomRepository.observeRoom(id)
                 .onEach { room ->
-                    if (room != null && !listenerMutedMusic && !musicManager.state.value.isCustomFile) {
+                    if (room != null && !_musicMutedLocally.value && !musicManager.state.value.isCustomFile) {
                         val matchingPreset = RoomMusicPreset.entries.firstOrNull { it.titleAr == room.musicTitle }
                         if (room.musicPlaying && matchingPreset != null) {
                             if (musicManager.state.value.activePresetKey != matchingPreset.key || !musicManager.state.value.isPlaying) {
@@ -97,46 +116,61 @@ class RoomViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
-    val roomMessages: StateFlow<List<RoomMessage>> = _activeRoomId
-        .flatMapLatest { id ->
-            if (id.isNullOrBlank()) flowOf(emptyList())
-            else roomRepository.observeRoomMessages(id)
-                .onEach { list ->
-                    if (initialMessagesLoadedForRoom != id) {
-                        seenMessageIds.clear()
-                        seenMessageIds.addAll(list.map { it.id })
-                        initialMessagesLoadedForRoom = id
-                    } else {
-                        list.filter { seenMessageIds.add(it.id) }.forEach { msg ->
-                            if (msg.senderId != currentUserId && msg.msgType == "TEXT") {
-                                NotificationHelper.showNotification(
-                                    context = appContext,
-                                    notifType = "MESSAGE",
-                                    title = "رسالة جديدة من ${msg.senderName}",
-                                    body = msg.text,
-                                    notificationId = msg.id.hashCode()
-                                )
-                            }
+    val roomMessages: StateFlow<List<RoomMessage>> = combine(_activeRoomId, _sessionJoinTimeMs) { id, cutoff ->
+        id to cutoff
+    }.flatMapLatest { (id, cutoff) ->
+        if (id.isNullOrBlank()) flowOf(emptyList())
+        else roomRepository.observeRoomMessages(id)
+            .onEach { list ->
+                if (initialMessagesLoadedForRoom != id) {
+                    seenMessageIds.clear()
+                    seenMessageIds.addAll(list.map { it.id })
+                    initialMessagesLoadedForRoom = id
+                } else {
+                    list.filter { seenMessageIds.add(it.id) }.forEach { msg ->
+                        if (msg.senderId != currentUserId && msg.msgType == "TEXT") {
+                            NotificationHelper.showNotification(
+                                context = appContext,
+                                notifType = "MESSAGE",
+                                title = "رسالة جديدة من ${msg.senderName}",
+                                body = msg.text,
+                                notificationId = msg.id.hashCode(),
+                                vibrate = false
+                            )
                         }
                     }
-                    val newestGift = list.lastOrNull { it.msgType == "GIFT" }
-                    if (newestGift != null && newestGift.id != lastShownGiftMsgId) {
-                        lastShownGiftMsgId = newestGift.id
-                        _recentGiftBanner.value = newestGift
-                    }
                 }
-                .catch { error ->
-                    val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
-                    if (fsError == null && error is CancellationException) throw error
-                    emit(emptyList())
+                val newestGift = list.lastOrNull { it.msgType == "GIFT" && ((it.createdAt?.toDate()?.time ?: Long.MAX_VALUE) >= cutoff) }
+                if (newestGift != null && newestGift.id != lastShownGiftMsgId) {
+                    lastShownGiftMsgId = newestGift.id
+                    _recentGiftBanner.value = newestGift
                 }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+            }
+            .map { list ->
+                list.filter { (it.createdAt?.toDate()?.time ?: System.currentTimeMillis()) >= cutoff }
+            }
+            .catch { error ->
+                val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                if (fsError == null && error is CancellationException) throw error
+                emit(emptyList())
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     val roomMembers: StateFlow<List<RoomMember>> = _activeRoomId
         .flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(emptyList())
             else roomRepository.observeRoomMembers(id)
+                .onEach { list ->
+                    if (initialMembersLoadedForRoom != id) {
+                        knownMemberIds.clear()
+                        knownMemberIds.addAll(list.map { it.userId })
+                        initialMembersLoadedForRoom = id
+                    } else {
+                        list.filter { knownMemberIds.add(it.userId) }.forEach { joined ->
+                            _joinToastName.value = joined.displayName
+                        }
+                    }
+                }
                 .catch { error ->
                     val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
                     if (fsError == null && error is CancellationException) throw error
@@ -165,6 +199,23 @@ class RoomViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
+    val roomRoulette: StateFlow<RoomRouletteState> = _activeRoomId
+        .flatMapLatest { id ->
+            if (id.isNullOrBlank()) flowOf(RoomRouletteState())
+            else roomRepository.observeRoomRoulette(id)
+                .onEach { state ->
+                    if (state.status == "FINISHED" && state.winnerUid == currentUserId && !state.winnerPrizeClaimed) {
+                        roomRepository.claimRouletteWin(id)
+                    }
+                }
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    emit(RoomRouletteState())
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), RoomRouletteState())
+
     init {
         viewModelScope.launch {
             combine(micSeats, roomMembers) { seats, members ->
@@ -180,12 +231,9 @@ class RoomViewModel(
         viewModelScope.launch {
             _activeRoomId.flatMapLatest { id ->
                 if (id.isNullOrBlank()) flowOf(emptyList())
-                else roomRepository.observeIncomingSignals(id, currentUserId)
-                    .catch { emit(emptyList()) }
+                else roomRepository.observeIncomingSignals(id, currentUserId).catch { emit(emptyList()) }
             }.collect { signals ->
-                if (signals.isNotEmpty()) {
-                    voiceManager.handleIncomingSignals(signals)
-                }
+                if (signals.isNotEmpty()) voiceManager.handleIncomingSignals(signals)
             }
         }
     }
@@ -193,13 +241,9 @@ class RoomViewModel(
     private fun hasMicPermission(): Boolean =
         ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    fun clearEventMessage() {
-        _roomEventMessage.value = null
-    }
-
-    fun dismissGiftBanner() {
-        _recentGiftBanner.value = null
-    }
+    fun clearEventMessage() { _roomEventMessage.value = null }
+    fun dismissGiftBanner() { _recentGiftBanner.value = null }
+    fun dismissJoinToast() { _joinToastName.value = null }
 
     fun enterRoom(roomId: String, account: UserAccount, hasMicPermission: Boolean, onEntered: () -> Unit) {
         viewModelScope.launch {
@@ -209,8 +253,12 @@ class RoomViewModel(
                     lastShownGiftMsgId = null
                     initialMessagesLoadedForRoom = null
                     seenMessageIds.clear()
-                    listenerMutedMusic = false
+                    initialMembersLoadedForRoom = null
+                    knownMemberIds.clear()
+                    _musicMutedLocally.value = false
                     _recentGiftBanner.value = null
+                    _sessionJoinTimeMs.value = System.currentTimeMillis() - 10_000L
+                    _joinToastName.value = account.displayName.ifBlank { "عضو" }
                     _activeRoomId.value = roomId
                     FcmTopicManager.syncRoomTopic(roomId, account.notifyMessages)
                     voiceManager.startAudioEngine(currentUserId, hasMicPermission || hasMicPermission())
@@ -229,12 +277,15 @@ class RoomViewModel(
             FcmTopicManager.syncRoomTopic(id, false)
             voiceManager.release()
             musicManager.release()
-            listenerMutedMusic = false
+            _musicMutedLocally.value = false
             roomRepository.leaveRoom(id)
             _activeRoomId.value = null
             initialMessagesLoadedForRoom = null
             seenMessageIds.clear()
+            initialMembersLoadedForRoom = null
+            knownMemberIds.clear()
             _recentGiftBanner.value = null
+            _joinToastName.value = null
         }
     }
 
@@ -252,13 +303,9 @@ class RoomViewModel(
             roomRepository.createRoom(name, description, coverKey, coverUrl, creator)
                 .onSuccess { roomId ->
                     _roomEventMessage.value = "تم إنشاء الغرفة بنجاح"
-                    enterRoom(roomId, creator, hasMicPermission) {
-                        onRoomCreated(roomId)
-                    }
+                    enterRoom(roomId, creator, hasMicPermission) { onRoomCreated(roomId) }
                 }
-                .onFailure { err ->
-                    _roomEventMessage.value = err.message ?: friendlyArabicError(err)
-                }
+                .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
             _isRoomBusy.value = false
         }
     }
@@ -267,9 +314,7 @@ class RoomViewModel(
         val roomId = _activeRoomId.value ?: return
         viewModelScope.launch {
             roomRepository.sendMessage(roomId, account, text)
-                .onFailure { err ->
-                    _roomEventMessage.value = err.message ?: friendlyArabicError(err)
-                }
+                .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
         }
     }
 
@@ -277,6 +322,20 @@ class RoomViewModel(
         val roomId = _activeRoomId.value ?: return
         viewModelScope.launch {
             roomRepository.deleteMessage(roomId, messageId)
+                .onFailure { err -> _roomEventMessage.value = friendlyArabicError(err) }
+        }
+    }
+
+    fun clearChatForMe() {
+        _sessionJoinTimeMs.value = System.currentTimeMillis()
+        _roomEventMessage.value = "تم مسح رسائل الغرفة من شاشتك"
+    }
+
+    fun clearAllRoomMessages() {
+        val roomId = _activeRoomId.value ?: return
+        viewModelScope.launch {
+            roomRepository.clearAllRoomMessages(roomId)
+                .onSuccess { _roomEventMessage.value = "تم مسح جميع رسائل الغرفة" }
                 .onFailure { err -> _roomEventMessage.value = friendlyArabicError(err) }
         }
     }
@@ -301,6 +360,74 @@ class RoomViewModel(
         }
     }
 
+    // ---- Roulette & Earnings ----
+
+    fun configureRoulette(entryPoints: Long, winnerPrizePoints: Long) {
+        val roomId = _activeRoomId.value ?: return
+        viewModelScope.launch {
+            roomRepository.configureRoomRoulette(roomId, entryPoints, winnerPrizePoints)
+                .onSuccess { _roomEventMessage.value = "تم تحديث جولة الروليت (${entryPoints} ← ${winnerPrizePoints} نقطة)" }
+                .onFailure { err -> _roomEventMessage.value = friendlyArabicError(err) }
+        }
+    }
+
+    fun joinRoulette(account: UserAccount) {
+        val roomId = _activeRoomId.value ?: return
+        viewModelScope.launch {
+            _isRoomBusy.value = true
+            roomRepository.joinRoomRoulette(roomId, account)
+                .onSuccess { state ->
+                    if (state.status == "FINISHED") {
+                        _roomEventMessage.value = if (state.winnerUid == currentUserId) {
+                            "🎉 لقد فزت بالجولة (+${state.winnerPrizePoints} نقطة)!"
+                        } else {
+                            "😔 لم يحالفك الحظ! الفائز: ${state.winnerName}"
+                        }
+                    } else {
+                        _roomEventMessage.value = "تم انضمامك لجولة الروليت (${state.parsedParticipants().size}/4)"
+                    }
+                }
+                .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
+            _isRoomBusy.value = false
+        }
+    }
+
+    fun claimRoomOwnerEarnings(roomId: String) {
+        viewModelScope.launch {
+            roomRepository.claimRoomOwnerEarnings(roomId)
+                .onSuccess { amount -> _roomEventMessage.value = "تم سحب $amount نقطة (حصة 10% لصاحب الغرفة)" }
+                .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
+        }
+    }
+
+    fun claimAppOwnerProfit(roomId: String) {
+        viewModelScope.launch {
+            roomRepository.claimAppOwnerProfit(roomId)
+                .onSuccess { amount -> _roomEventMessage.value = "تم استلام $amount نقطة (حصة المالك 40%)" }
+                .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
+        }
+    }
+
+    // ---- Mics & Audio ----
+
+    fun toggleIncomingMicsMute() {
+        val next = !voiceManager.incomingMuted.value
+        voiceManager.setIncomingAudioMuted(next)
+        _roomEventMessage.value = if (next) "تم كتم صوت المايكات مؤقتاً" else "تم تفعيل سماع المايكات (ارفع صوت الهاتف)"
+    }
+
+    fun toggleMusicMuteLocally() {
+        val next = !_musicMutedLocally.value
+        _musicMutedLocally.value = next
+        if (next) {
+            musicManager.setVolume(0f)
+            _roomEventMessage.value = "تم كتم صوت الموسيقى لديك"
+        } else {
+            musicManager.setVolume(0.75f)
+            _roomEventMessage.value = "تم إلغاء كتم الموسيقى"
+        }
+    }
+
     fun takeMicSeat(seatIndex: Int, account: UserAccount, hasMicPermission: Boolean) {
         val roomId = _activeRoomId.value ?: return
         val effectivePermission = hasMicPermission || hasMicPermission()
@@ -314,11 +441,9 @@ class RoomViewModel(
                         val members = roomMembers.value.map { it.userId }.toSet()
                         voiceManager.syncRoomPeers(speakers, members, amISpeaker = true)
                     }
-                    _roomEventMessage.value = "تم الصعود على المايك #${seatIndex + 1} بنجاح 🎙️"
+                    _roomEventMessage.value = "تم الصعود على المايك #${seatIndex + 1} 🎙️"
                 }
-                .onFailure { err ->
-                    _roomEventMessage.value = err.message ?: friendlyArabicError(err)
-                }
+                .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
         }
     }
 
@@ -335,10 +460,7 @@ class RoomViewModel(
         val roomId = _activeRoomId.value ?: return
         viewModelScope.launch {
             roomRepository.toggleSelfMicMute(roomId, seat)
-                .onSuccess {
-                    val willBeMuted = !seat.micMuted
-                    voiceManager.setMicTransmitting(!willBeMuted)
-                }
+                .onSuccess { voiceManager.setMicTransmitting(!(!seat.micMuted)) }
                 .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
         }
     }
@@ -369,10 +491,18 @@ class RoomViewModel(
         }
     }
 
-    fun updateRoomDetails(roomId: String, name: String, desc: String, coverKey: String, micsLocked: Boolean, locked: Boolean) {
+    fun updateRoomDetails(
+        roomId: String,
+        name: String,
+        desc: String,
+        coverKey: String,
+        coverUrl: String,
+        micsLocked: Boolean,
+        locked: Boolean
+    ) {
         viewModelScope.launch {
-            roomRepository.updateRoomDetails(roomId, name, desc, coverKey, micsLocked, locked)
-                .onSuccess { _roomEventMessage.value = "تم تحديث بيانات الغرفة" }
+            roomRepository.updateRoomDetails(roomId, name, desc, coverKey, coverUrl, micsLocked, locked)
+                .onSuccess { _roomEventMessage.value = "تم تحديث بيانات وخلفية الغرفة" }
                 .onFailure { err -> _roomEventMessage.value = friendlyArabicError(err) }
         }
     }
@@ -381,18 +511,15 @@ class RoomViewModel(
         viewModelScope.launch {
             roomRepository.updateRoomAnnouncement(roomId, announcement, authorName)
                 .onSuccess {
-                    _roomEventMessage.value = if (announcement.isBlank()) {
-                        "تم مسح إعلان الغرفة"
-                    } else {
-                        "تم نشر إعلان الغرفة بنجاح"
-                    }
+                    _roomEventMessage.value = if (announcement.isBlank()) "تم حذف إعلان الغرفة" else "تم حفظ إعلان الغرفة للجميع"
                 }
                 .onFailure { err -> _roomEventMessage.value = friendlyArabicError(err) }
         }
     }
 
     fun playPresetMusic(preset: RoomMusicPreset, account: UserAccount, canBroadcastToRoom: Boolean) {
-        listenerMutedMusic = false
+        _musicMutedLocally.value = false
+        musicManager.setVolume(0.75f)
         musicManager.playPreset(preset)
         val roomId = _activeRoomId.value
         if (roomId != null && canBroadcastToRoom) {
@@ -404,7 +531,8 @@ class RoomViewModel(
     }
 
     fun playLocalMusicFile(uri: Uri, account: UserAccount, canBroadcastToRoom: Boolean) {
-        listenerMutedMusic = false
+        _musicMutedLocally.value = false
+        musicManager.setVolume(0.75f)
         val trackTitle = musicManager.resolveAudioDisplayName(uri)
         musicManager.playLocalUri(uri, trackTitle)
         val roomId = _activeRoomId.value
@@ -419,14 +547,13 @@ class RoomViewModel(
     fun toggleMusicPlayback(account: UserAccount, canBroadcastToRoom: Boolean) {
         val currentState = musicManager.state.value
         if (currentState.title.isBlank()) {
-            // If room has active preset music playing remotely, start it locally
             val remoteTitle = activeRoom.value?.musicTitle.orEmpty()
-            val preset = RoomMusicPreset.entries.firstOrNull { it.titleAr == remoteTitle } ?: RoomMusicPreset.BAGHDAD_CALM
+            val preset = RoomMusicPreset.entries.firstOrNull { it.titleAr == remoteTitle } ?: RoomMusicPreset.VIOLET_CHILL
             playPresetMusic(preset, account, canBroadcastToRoom)
             return
         }
         val nowPlaying = musicManager.togglePlayPause()
-        listenerMutedMusic = !nowPlaying
+        _musicMutedLocally.value = !nowPlaying
         val roomId = _activeRoomId.value
         if (roomId != null && canBroadcastToRoom) {
             viewModelScope.launch {
@@ -436,7 +563,7 @@ class RoomViewModel(
     }
 
     fun stopMusic(account: UserAccount, canBroadcastToRoom: Boolean) {
-        listenerMutedMusic = true
+        _musicMutedLocally.value = true
         musicManager.stop()
         val roomId = _activeRoomId.value
         if (roomId != null && canBroadcastToRoom) {
@@ -448,6 +575,7 @@ class RoomViewModel(
     }
 
     fun setMusicVolume(volume: Float) {
+        _musicMutedLocally.value = volume <= 0.01f
         musicManager.setVolume(volume)
     }
 
@@ -462,7 +590,7 @@ class RoomViewModel(
     fun banMember(room: ChatRoom, member: RoomMember) {
         viewModelScope.launch {
             roomRepository.banMemberInRoom(room, member)
-                .onSuccess { _roomEventMessage.value = "تم حظر ${member.displayName} من الغرفة" }
+                .onSuccess { _roomEventMessage.value = "تم حظر ${member.displayName} من هذه الغرفة فقط" }
                 .onFailure { err -> _roomEventMessage.value = err.message ?: friendlyArabicError(err) }
         }
     }

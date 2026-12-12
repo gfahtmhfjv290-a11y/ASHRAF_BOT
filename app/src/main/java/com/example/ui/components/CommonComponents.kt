@@ -1,23 +1,36 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,16 +47,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ProfileImageStorage
-import com.example.model.AvatarPreset
-import com.example.model.RoomCoverPreset
-import com.example.model.UserRole
-import com.example.ui.theme.EmeraldOnline
-import com.example.ui.theme.GoldBright
-import com.example.ui.theme.GoldDeep
-import com.example.ui.theme.GoldRoyal
-import com.example.ui.theme.NavyDeep
-import com.example.ui.theme.NavyElevated
-import com.example.ui.theme.NavyMidnight
+import com.example.model.*
+import com.example.ui.theme.*
 import com.google.firebase.Timestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -67,6 +72,9 @@ fun formatBaghdadDateTime(timestamp: Timestamp?): String {
     return sdf.format(timestamp.toDate())
 }
 
+fun nameColorFromKey(key: String): Color =
+    Color(NameColorPreset.fromKey(key).colorHex)
+
 @Composable
 fun AvatarView(
     avatarKey: String,
@@ -74,31 +82,33 @@ fun AvatarView(
     size: Dp = 48.dp,
     online: Boolean? = null,
     hasGoldRing: Boolean = false,
+    frameKey: String = AvatarFramePreset.PURPLE_ROSES.key,
     modifier: Modifier = Modifier
 ) {
     val preset = AvatarPreset.entries.firstOrNull { it.key == avatarKey } ?: AvatarPreset.CROWN_GOLD
+    val frame = AvatarFramePreset.fromKey(frameKey)
+    val ringColors = when {
+        hasGoldRing || frame == AvatarFramePreset.ROYAL_CROWN -> listOf(GoldBright, GoldDeep, MagentaNeon)
+        frame == AvatarFramePreset.PINK_BLOSSOM -> listOf(PinkBlossom, MagentaNeon, PinkSoft)
+        frame == AvatarFramePreset.NEON_HEART -> listOf(MagentaNeon, CyanVoice, PinkBlossom)
+        frame == AvatarFramePreset.PURPLE_ROSES -> listOf(VioletLight, MagentaNeon, GoldBright)
+        else -> null
+    }
+
     Box(modifier = modifier.size(size)) {
-        val ringModifier = if (hasGoldRing) {
+        val ringModifier = if (ringColors != null) {
             Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .border(
-                    width = 2.dp,
-                    brush = Brush.linearGradient(listOf(GoldBright, GoldDeep)),
-                    shape = CircleShape
-                )
-                .padding(2.dp)
+                .border(width = 2.4.dp, brush = Brush.linearGradient(ringColors), shape = CircleShape)
+                .padding(3.dp)
         } else {
             Modifier.fillMaxSize()
         }
         Box(
             modifier = ringModifier
                 .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(NavyElevated, MaterialTheme.colorScheme.surface)
-                    )
-                ),
+                .background(Brush.radialGradient(listOf(ViolaElevated, ViolaSurface))),
             contentAlignment = Alignment.Center
         ) {
             val context = LocalContext.current
@@ -113,17 +123,21 @@ fun AvatarView(
                     onError = { loadFailed = true }
                 )
             } else {
-                Text(
-                    text = preset.emoji,
-                    fontSize = (size.value * 0.44f).sp
-                )
+                Text(text = preset.emoji, fontSize = (size.value * 0.42f).sp)
             }
+        }
+        if (frame != AvatarFramePreset.NONE && size >= 44.dp) {
+            Text(
+                text = frame.emoji,
+                fontSize = (size.value * 0.24f).coerceAtLeast(11f).sp,
+                modifier = Modifier.align(Alignment.TopStart).offset(x = (-2).dp, y = (-2).dp)
+            )
         }
         if (online != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size((size.value * 0.28f).coerceAtLeast(10f).dp)
+                    .size((size.value * 0.26f).coerceAtLeast(10f).dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(2.dp)
@@ -137,15 +151,15 @@ fun AvatarView(
 @Composable
 fun RoleBadge(role: UserRole, modifier: Modifier = Modifier) {
     val (bg, fg, icon) = when (role) {
-        UserRole.OWNER -> Triple(GoldRoyal.copy(alpha = 0.22f), GoldBright, Icons.Filled.WorkspacePremium)
-        UserRole.MODERATOR -> Triple(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), MaterialTheme.colorScheme.secondary, Icons.Filled.Shield)
+        UserRole.OWNER -> Triple(GoldRoyal.copy(alpha = 0.24f), GoldBright, Icons.Filled.WorkspacePremium)
+        UserRole.MODERATOR -> Triple(MagentaNeon.copy(alpha = 0.22f), PinkBlossom, Icons.Filled.Shield)
         UserRole.USER -> return
     }
     Surface(
         modifier = modifier,
         color = bg,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.5f))
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -169,25 +183,173 @@ fun GemChip(gems: Long, modifier: Modifier = Modifier) {
         modifier = modifier,
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+        border = BorderStroke(1.dp, MagentaNeon.copy(alpha = 0.55f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.Diamond,
-                contentDescription = "رصيد الجواهر",
-                tint = GoldBright,
-                modifier = Modifier.size(16.dp)
-            )
+            Icon(Icons.Filled.Diamond, contentDescription = "الجواهر", tint = GoldBright, modifier = Modifier.size(15.dp))
             Text(
                 text = formatGems(gems),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 color = GoldBright,
                 fontWeight = FontWeight.Bold
             )
+        }
+    }
+}
+
+@Composable
+fun PointsChip(points: Long, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = ViolaCardSurface,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, PinkBlossom.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(Icons.Filled.Stars, contentDescription = "النقاط", tint = PinkBlossom, modifier = Modifier.size(15.dp))
+            Text(
+                text = formatGems(points),
+                style = MaterialTheme.typography.labelMedium,
+                color = PinkBlossom,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun ReferralCodeChip(code: String, modifier: Modifier = Modifier) {
+    if (code.isBlank()) return
+    Surface(
+        modifier = modifier,
+        color = GoldSoft,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, GoldRoyal.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(Icons.Filled.QrCode2, contentDescription = "كود الإحالة", tint = GoldBright, modifier = Modifier.size(13.dp))
+            Text(
+                text = "#$code",
+                style = MaterialTheme.typography.labelSmall,
+                color = GoldBright,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+fun computeVipLevel(totalEarned: Long): Int = when {
+    totalEarned >= 5_000_000L -> 10
+    totalEarned >= 2_500_000L -> 9
+    totalEarned >= 1_200_000L -> 8
+    totalEarned >= 600_000L -> 7
+    totalEarned >= 300_000L -> 6
+    totalEarned >= 150_000L -> 5
+    totalEarned >= 80_000L -> 4
+    totalEarned >= 40_000L -> 3
+    totalEarned >= 10_000L -> 2
+    else -> 1
+}
+
+@Composable
+fun VipLevelBadge(totalEarned: Long, modifier: Modifier = Modifier) {
+    val vip = computeVipLevel(totalEarned)
+    Surface(
+        modifier = modifier,
+        color = GoldDeep.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.78f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(Icons.Filled.AutoAwesome, contentDescription = "مستوى VIP", tint = GoldBright, modifier = Modifier.size(11.dp))
+            Text(
+                text = "VIP $vip",
+                style = MaterialTheme.typography.labelSmall,
+                color = GoldBright,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun GlobalGiftBroadcastBanner(
+    event: GlobalGiftEvent?,
+    onDismiss: () -> Unit
+) {
+    AnimatedVisibility(
+        visible = event != null,
+        enter = slideInVertically { -it } + fadeIn(tween(240)),
+        exit = fadeOut(tween(180))
+    ) {
+        if (event != null) {
+            val gift = GiftCatalogItem.fromKey(event.giftKey)
+            val unit = if (event.currency == GiftCurrency.POINTS.name) "نقطة" else "جوهرة"
+            val pulse by rememberInfiniteTransition(label = "global_gift").animateFloat(
+                initialValue = 0.94f,
+                targetValue = 1.12f,
+                animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+                label = "gift_pulse"
+            )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("global_gift_broadcast_banner"),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, GoldBright),
+                shadowElevation = 10.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .background(Brush.horizontalGradient(listOf(ViolaElevated, MagentaNeon.copy(alpha = 0.58f), GoldDeep.copy(alpha = 0.70f))))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(gift.emoji, fontSize = 26.sp, modifier = Modifier.scale(pulse))
+                        Column {
+                            Text(
+                                text = "✨ إهداء فاخر عابر لكل الغرف!",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "أرسل ${event.senderName} ${gift.arabicName} (${formatGems(event.cost)} $unit) إلى ${event.recipientName} في غرفة ${event.roomName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WhiteCrisp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = "إغلاق", tint = WhiteCrisp, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -199,18 +361,26 @@ fun RoomCoverImage(
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
-    if (coverUrl.isNotBlank()) {
+    val context = LocalContext.current
+    val coverModel = remember(coverUrl) { ProfileImageStorage.resolveCoilModel(context, coverUrl) }
+    var loadFailed by remember(coverUrl) { mutableStateOf(false) }
+
+    if (coverModel != null && !loadFailed) {
         AsyncImage(
-            model = coverUrl,
+            model = coverModel,
             contentDescription = contentDescription,
             modifier = modifier,
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
+            onError = { loadFailed = true }
         )
     } else {
         val resId = when (coverKey) {
+            RoomCoverPreset.ROSES_GARDEN.key -> R.drawable.img_bg_roses_glam_1797060524837
+            RoomCoverPreset.VIOLET_PRINCESS.key -> R.drawable.img_bg_violet_beauty_1797060522880
+            RoomCoverPreset.PINK_PETALS.key -> R.drawable.img_viola_brand_1797060522006
             RoomCoverPreset.VIP.key -> R.drawable.img_room_vip
             RoomCoverPreset.BAGHDAD_NIGHT.key -> R.drawable.img_room_music
-            else -> R.drawable.img_room_majlis
+            else -> R.drawable.img_bg_roses_glam_1797060524837
         }
         Image(
             painter = painterResource(id = resId),
@@ -231,7 +401,7 @@ fun ProfileBackdropBanner(
     val bgModel = remember(bgUrl) { ProfileImageStorage.resolveCoilModel(context, bgUrl) }
     var bgLoadFailed by remember(bgUrl) { mutableStateOf(false) }
 
-    Box(modifier = modifier.background(NavyMidnight)) {
+    Box(modifier = modifier.background(ViolaNightDeep)) {
         if (bgModel != null && !bgLoadFailed) {
             AsyncImage(
                 model = bgModel,
@@ -241,24 +411,32 @@ fun ProfileBackdropBanner(
                 onError = { bgLoadFailed = true }
             )
         } else {
-            when (com.example.model.ProfileBgPreset.fromKey(bgKey)) {
-                com.example.model.ProfileBgPreset.ROYAL_NAVY_GOLD -> {
+            when (ProfileBgPreset.fromKey(bgKey)) {
+                ProfileBgPreset.VIOLET_ROSES -> {
                     Image(
-                        painter = painterResource(id = R.drawable.img_splash_crest),
-                        contentDescription = "خلفية الشعار الملكي الذهبي",
+                        painter = painterResource(id = R.drawable.img_bg_roses_glam_1797060524837),
+                        contentDescription = "زهور البنفسج",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 }
-                com.example.model.ProfileBgPreset.MAJLIS_HALL -> {
+                ProfileBgPreset.VIOLET_BEAUTY -> {
                     Image(
-                        painter = painterResource(id = R.drawable.img_room_majlis),
-                        contentDescription = "خلفية المجلس",
+                        painter = painterResource(id = R.drawable.img_bg_violet_beauty_1797060522880),
+                        contentDescription = "أزهار الكرز",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 }
-                com.example.model.ProfileBgPreset.VIP_PALACE -> {
+                ProfileBgPreset.ROYAL_NAVY_GOLD -> {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_viola_brand_1797060522006),
+                        contentDescription = "الشعار الملكي",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                ProfileBgPreset.VIP_PALACE -> {
                     Image(
                         painter = painterResource(id = R.drawable.img_room_vip),
                         contentDescription = "خلفية VIP",
@@ -266,60 +444,38 @@ fun ProfileBackdropBanner(
                         contentScale = ContentScale.Crop
                     )
                 }
-                com.example.model.ProfileBgPreset.BAGHDAD_NIGHTS -> {
+                ProfileBgPreset.BAGHDAD_NIGHTS -> {
                     Image(
                         painter = painterResource(id = R.drawable.img_room_music),
-                        contentDescription = "خلفية ليالي بغداد",
+                        contentDescription = "خلفية ليالي السهر",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 }
-                com.example.model.ProfileBgPreset.NAVY_GEOMETRIC -> {
-                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(NavyMidnight, NavyElevated, NavyDeep)
-                            )
-                        )
-                        val goldLine = GoldRoyal.copy(alpha = 0.28f)
-                        val brightAccent = GoldBright.copy(alpha = 0.16f)
+                ProfileBgPreset.NAVY_GEOMETRIC -> {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(brush = Brush.linearGradient(listOf(ViolaNightDeep, ViolaElevated, ViolaRoyalBg)))
+                        val pinkLine = PinkBlossom.copy(alpha = 0.25f)
+                        val goldAccent = GoldBright.copy(alpha = 0.18f)
                         val step = size.width / 6f
                         for (i in -2..8) {
                             val x = i * step
-                            drawLine(
-                                color = goldLine,
-                                start = androidx.compose.ui.geometry.Offset(x, 0f),
-                                end = androidx.compose.ui.geometry.Offset(x + size.height * 0.7f, size.height),
-                                strokeWidth = 2f
-                            )
-                            drawLine(
-                                color = brightAccent,
-                                start = androidx.compose.ui.geometry.Offset(x + size.height * 0.7f, 0f),
-                                end = androidx.compose.ui.geometry.Offset(x, size.height),
-                                strokeWidth = 1.5f
-                            )
+                            drawLine(pinkLine, Offset(x, 0f), Offset(x + size.height * 0.7f, size.height), strokeWidth = 2f)
+                            drawLine(goldAccent, Offset(x + size.height * 0.7f, 0f), Offset(x, size.height), strokeWidth = 1.5f)
                         }
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(GoldRoyal.copy(alpha = 0.25f), Color.Transparent),
-                                center = androidx.compose.ui.geometry.Offset(size.width * 0.8f, size.height * 0.25f),
-                                radius = size.height * 0.9f
-                            )
-                        )
                     }
                 }
             }
         }
-        // Cohesive navy-to-gold dark luxury vignette for crisp text readability
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            NavyMidnight.copy(alpha = 0.28f),
-                            NavyDeep.copy(alpha = 0.72f),
-                            NavyMidnight.copy(alpha = 0.96f)
+                        listOf(
+                            ViolaNightDeep.copy(alpha = 0.2f),
+                            ViolaRoyalBg.copy(alpha = 0.68f),
+                            ViolaNightDeep.copy(alpha = 0.94f)
                         )
                     )
                 )
@@ -337,42 +493,68 @@ fun GoldPrimaryButton(
     icon: ImageVector? = null,
     testTag: String = ""
 ) {
-    val finalModifier = if (testTag.isNotBlank()) {
-        modifier.testTag(testTag).heightIn(min = 50.dp)
-    } else {
-        modifier.heightIn(min = 50.dp)
-    }
-    Button(
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && !loading) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "btn_scale"
+    )
+    val finalModifier = (if (testTag.isNotBlank()) modifier.testTag(testTag) else modifier)
+        .scale(scale)
+        .heightIn(min = 50.dp)
+
+    Surface(
         onClick = onClick,
         enabled = enabled && !loading,
+        interactionSource = interactionSource,
         modifier = finalModifier,
         shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = GoldRoyal,
-            contentColor = NavyMidnight,
-            disabledContainerColor = GoldRoyal.copy(alpha = 0.35f),
-            disabledContentColor = NavyMidnight.copy(alpha = 0.6f)
+        color = Color.Transparent,
+        contentColor = WhiteCrisp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (enabled) GoldBright.copy(alpha = 0.6f) else VioletBorder.copy(alpha = 0.35f)
         ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+        shadowElevation = if (enabled) 6.dp else 0.dp
     ) {
-        if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
-                color = NavyMidnight,
-                strokeWidth = 2.dp
-            )
-        } else {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 50.dp)
+                .background(
+                    if (enabled && !loading) {
+                        Brush.horizontalGradient(
+                            listOf(VioletLight, MagentaNeon.copy(alpha = 0.88f), VioletElevated)
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            listOf(VioletLight.copy(alpha = 0.35f), VioletElevated.copy(alpha = 0.35f))
+                        )
+                    }
+                )
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = WhiteCrisp, strokeWidth = 2.dp)
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (icon != null) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = GoldBright)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -386,14 +568,26 @@ fun LuxuryCard(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
         border = BorderStroke(
-            width = if (highlightGold) 1.25.dp else 1.dp,
-            color = if (highlightGold) GoldRoyal.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+            width = if (highlightGold) 1.35.dp else 1.dp,
+            color = if (highlightGold) GoldBright.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.68f)
         ),
-        tonalElevation = 4.dp
+        tonalElevation = 5.dp,
+        shadowElevation = if (highlightGold) 6.dp else 2.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp), content = content)
+        Box(
+            modifier = Modifier.background(
+                Brush.verticalGradient(
+                    listOf(
+                        if (highlightGold) MagentaNeon.copy(alpha = 0.10f) else VioletLight.copy(alpha = 0.06f),
+                        Color.Transparent
+                    )
+                )
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp), content = content)
+        }
     }
 }
 
@@ -405,9 +599,7 @@ fun EmptyStateView(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(24.dp),
+        modifier = modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -417,12 +609,7 @@ fun EmptyStateView(
             color = MaterialTheme.colorScheme.primaryContainer
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = GoldBright,
-                    modifier = Modifier.size(34.dp)
-                )
+                Icon(icon, contentDescription = title, tint = PinkBlossom, modifier = Modifier.size(34.dp))
             }
         }
         Spacer(Modifier.height(14.dp))

@@ -17,8 +17,8 @@ android {
     applicationId = "com.ashraf.chat"
     minSdk = 24
     targetSdk = 36
-    versionCode = 41
-    versionName = "4.1"
+    versionCode = 70
+    versionName = "7.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
