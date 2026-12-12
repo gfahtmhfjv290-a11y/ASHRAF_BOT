@@ -1,5 +1,5 @@
 
-name: Build Ashraf Chat APK
+name: Build Diwan Al-Asdiqa APK
 
 on:
   push:
@@ -66,10 +66,10 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      - name: Upload Ashraf Chat APK
+      - name: Upload Diwan Al-Asdiqa APK
         uses: actions/upload-artifact@v4
         with:
-          name: AshrafChat-APK
+          name: DiwanAlAsdiqa-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
