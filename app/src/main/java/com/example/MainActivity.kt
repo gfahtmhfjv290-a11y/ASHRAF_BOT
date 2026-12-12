@@ -1,16 +1,19 @@
-
 package com.example
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -21,46 +24,70 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.audio.RoomMusicState
+import com.example.audio.AlarmManagerHelper
+import com.example.audio.AlarmPlaybackController
 import com.example.data.AshrafRepository
 import com.example.data.RoomRepository
 import com.example.data.authStateFlow
 import com.example.data.signOutSession
-import com.example.model.UiState
-import com.example.model.UserRole
+import com.example.model.*
+import com.example.ui.components.GlobalGiftBroadcastBanner
 import com.example.ui.screens.*
 import com.example.ui.theme.AshrafChatTheme
 import com.example.ui.theme.GoldRoyal
+import com.example.ui.theme.RubyAlert
 import com.example.viewmodel.MainViewModel
 import com.example.viewmodel.RoomViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleAlarmStopIntent(intent)
         setContent {
             AshrafChatApp()
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAlarmStopIntent(intent)
+    }
+
+    private fun handleAlarmStopIntent(intent: Intent?) {
+        if (intent?.action == AlarmManagerHelper.ACTION_STOP_ALARM) {
+            AlarmPlaybackController.stopAlarmRing(this)
+        }
+    }
 }
 
-private enum class MainTab(val route: String, val labelRes: Int, val icon: ImageVector) {
-    HOME("home", R.string.nav_home, Icons.Filled.Home),
-    ROOMS("rooms", R.string.nav_rooms, Icons.Filled.Forum),
-    FRIENDS("friends", R.string.nav_friends, Icons.Filled.People),
-    WALLET("wallet", R.string.nav_wallet, Icons.Filled.AccountBalanceWallet),
-    PROFILE("profile", R.string.nav_profile, Icons.Filled.Person)
+private enum class MainTab(val route: String, val icon: ImageVector) {
+    HOME("home", Icons.Filled.Home),
+    ROOMS("rooms", Icons.Filled.Forum),
+    FRIENDS("friends", Icons.Filled.People),
+    WALLET("wallet", Icons.Filled.AccountBalanceWallet),
+    PROFILE("profile", Icons.Filled.Person);
+
+    fun label(labels: LocalizedLabels): String = when (this) {
+        HOME -> labels.navHome
+        ROOMS -> labels.navRooms
+        FRIENDS -> labels.navFriends
+        WALLET -> labels.navWallet
+        PROFILE -> labels.navProfile
+    }
 }
 
 private enum class SubPage {
@@ -69,28 +96,63 @@ private enum class SubPage {
 
 @Composable
 fun AshrafChatApp() {
+    val context = LocalContext.current
     var showSplash by remember { mutableStateOf(true) }
     var darkThemeState by remember { mutableStateOf(true) }
+    var showPasswordRecoveryDialog by remember { mutableStateOf(false) }
+
+    var languagePrefs by remember {
+        val prefs = context.applicationContext.getSharedPreferences("viola_language_prefs", Context.MODE_PRIVATE)
+        mutableStateOf(
+            LanguagePrefs(
+                selected = AppLanguage.fromCode(prefs.getString("selected_lang", AppLanguage.AR.code)),
+                includeArabic = prefs.getBoolean("include_arabic", true),
+                includeEnglish = prefs.getBoolean("include_english", true)
+            )
+        )
+    }
+
+    val labels = remember(languagePrefs.selected) { localizedLabelsFor(languagePrefs.selected) }
 
     val auth = remember { Firebase.auth }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
-    AshrafChatTheme(darkTheme = darkThemeState) {
-        if (showSplash) {
-            SplashScreen(onFinished = { showSplash = false })
-        } else {
-            val user = currentUser
-            if (user == null) {
-                AuthScreen(onAuthSuccess = {})
+    CompositionLocalProvider(LocalAppLabels provides labels) {
+        AshrafChatTheme(
+            darkTheme = darkThemeState,
+            layoutDirection = languagePrefs.selected.layoutDirection
+        ) {
+            if (showSplash) {
+                SplashScreen(onFinished = { showSplash = false })
             } else {
-                val uid = user.uid
-                key(uid) {
-                    AuthenticatedShell(
-                        currentUserId = uid,
-                        darkThemeEnabled = darkThemeState,
-                        onDarkThemeChanged = { darkThemeState = it }
+                val user = currentUser
+                if (user == null) {
+                    AuthScreen(
+                        onAuthSuccess = {},
+                        onOpenForgotPassword = { showPasswordRecoveryDialog = true }
                     )
+                } else {
+                    val uid = user.uid
+                    key(uid) {
+                        AuthenticatedShell(
+                            currentUserId = uid,
+                            darkThemeEnabled = darkThemeState,
+                            onDarkThemeChanged = { darkThemeState = it },
+                            onLanguageSynced = { languagePrefs = it }
+                        )
+                    }
                 }
+            }
+
+            if (showPasswordRecoveryDialog) {
+                ForgotPasswordRecoveryDialog(
+                    startedSignedOut = true,
+                    onDismiss = { showPasswordRecoveryDialog = false },
+                    onRecoveryComplete = { message ->
+                        showPasswordRecoveryDialog = false
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                )
             }
         }
     }
@@ -100,9 +162,11 @@ fun AshrafChatApp() {
 private fun AuthenticatedShell(
     currentUserId: String,
     darkThemeEnabled: Boolean,
-    onDarkThemeChanged: (Boolean) -> Unit
+    onDarkThemeChanged: (Boolean) -> Unit,
+    onLanguageSynced: (LanguagePrefs) -> Unit
 ) {
     val context = LocalContext.current
+    val labels = LocalAppLabels.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
@@ -133,29 +197,56 @@ private fun AuthenticatedShell(
     val transactions by mainViewModel.transactions.collectAsStateWithLifecycle()
     val receivedGifts by mainViewModel.receivedGifts.collectAsStateWithLifecycle()
     val friends by mainViewModel.friends.collectAsStateWithLifecycle()
+    val incomingFriendRequests by mainViewModel.incomingFriendRequests.collectAsStateWithLifecycle()
+    val outgoingFriendRequests by mainViewModel.outgoingFriendRequests.collectAsStateWithLifecycle()
+    val referralSearchResult by mainViewModel.referralSearchResult.collectAsStateWithLifecycle()
+    val activeDmMessages by mainViewModel.activeDmMessages.collectAsStateWithLifecycle()
     val notifications by mainViewModel.notifications.collectAsStateWithLifecycle()
     val announcements by mainViewModel.announcements.collectAsStateWithLifecycle()
     val appConfig by mainViewModel.appConfig.collectAsStateWithLifecycle()
     val supportTickets by mainViewModel.supportTickets.collectAsStateWithLifecycle()
     val selectedTicketReplies by mainViewModel.selectedTicketReplies.collectAsStateWithLifecycle()
     val allUsersForOwner by mainViewModel.allUsersForOwner.collectAsStateWithLifecycle()
+    val languagePrefs by mainViewModel.languagePrefs.collectAsStateWithLifecycle()
     val mainMessage by mainViewModel.actionMessage.collectAsStateWithLifecycle()
     val isMainBusy by mainViewModel.isBusy.collectAsStateWithLifecycle()
+
+    LaunchedEffect(languagePrefs) {
+        onLanguageSynced(languagePrefs)
+    }
 
     val roomsState by roomViewModel.roomsState.collectAsStateWithLifecycle()
     val activeRoom by roomViewModel.activeRoom.collectAsStateWithLifecycle()
     val roomMessages by roomViewModel.roomMessages.collectAsStateWithLifecycle()
     val roomMembers by roomViewModel.roomMembers.collectAsStateWithLifecycle()
     val micSeats by roomViewModel.micSeats.collectAsStateWithLifecycle()
-    val musicState by roomViewModel.musicState.collectAsStateWithLifecycle()
+    val roomRoulette by roomViewModel.roomRoulette.collectAsStateWithLifecycle()
+    val globalGiftEvents by roomViewModel.globalGiftEvents.collectAsStateWithLifecycle()
     val recentGiftBanner by roomViewModel.recentGiftBanner.collectAsStateWithLifecycle()
+    val joinToastName by roomViewModel.joinToastName.collectAsStateWithLifecycle()
     val connectedVoicePeers by roomViewModel.voiceManager.connectedPeersCount.collectAsStateWithLifecycle()
+    val musicState by roomViewModel.musicState.collectAsStateWithLifecycle()
+    val musicMutedLocally by roomViewModel.musicMutedLocally.collectAsStateWithLifecycle()
+    val micsMutedLocally by roomViewModel.micsMutedLocally.collectAsStateWithLifecycle()
     val roomMessage by roomViewModel.roomEventMessage.collectAsStateWithLifecycle()
     val isRoomBusy by roomViewModel.isRoomBusy.collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var walletInitialTab by remember { mutableIntStateOf(0) }
     var subPage by remember { mutableStateOf(SubPage.NONE) }
+    var dismissedGlobalGiftId by remember { mutableStateOf<String?>(null) }
+
+    val latestGlobalGift = remember(globalGiftEvents, dismissedGlobalGiftId) {
+        globalGiftEvents.lastOrNull()?.takeIf { it.id != dismissedGlobalGiftId }
+    }
+
+    LaunchedEffect(latestGlobalGift?.id) {
+        val currentGiftId = latestGlobalGift?.id ?: return@LaunchedEffect
+        delay(8000L)
+        if (dismissedGlobalGiftId != currentGiftId) {
+            dismissedGlobalGiftId = currentGiftId
+        }
+    }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -177,10 +268,8 @@ private fun AuthenticatedShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // لا نمسح رسالة تهيئة الحساب قبل ظهور الحساب.
     LaunchedEffect(mainMessage, accountState) {
         val account = (accountState as? UiState.Success)?.data
-
         if (account != null && mainMessage != null) {
             snackbarHostState.showSnackbar(mainMessage!!)
             mainViewModel.clearMessage()
@@ -228,9 +317,8 @@ private fun AuthenticatedShell(
                         state.message,
                         color = MaterialTheme.colorScheme.error
                     )
-
                     OutlinedButton(onClick = performSignOut) {
-                        Text(stringResource(R.string.sign_out))
+                        Text(labels.signOut)
                     }
                 }
             }
@@ -240,7 +328,6 @@ private fun AuthenticatedShell(
             val account = state.data
 
             if (account == null) {
-                // عرض خطأ إنشاء الحساب بدلاً من الدوران إلى ما لا نهاية.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -256,9 +343,8 @@ private fun AuthenticatedShell(
                                 text = mainMessage!!,
                                 color = MaterialTheme.colorScheme.error
                             )
-
                             OutlinedButton(onClick = performSignOut) {
-                                Text(stringResource(R.string.sign_out))
+                                Text(labels.signOut)
                             }
                         } else {
                             CircularProgressIndicator(color = GoldRoyal)
@@ -268,17 +354,35 @@ private fun AuthenticatedShell(
                 }
             } else if (account.banned) {
                 BannedAccountScreen(onSignOut = performSignOut)
+            } else if (!account.registrationCompleted) {
+                RegistrationCompletionScreen(
+                    account = account,
+                    isSubmitting = isMainBusy,
+                    errorText = mainMessage,
+                    onCompleteRegistration = { name, contact, countryCode, referredBy, newCode, password ->
+                        mainViewModel.completeRegistration(
+                            displayName = name,
+                            emailOrPhone = contact,
+                            countryCode = countryCode,
+                            referredByCode = referredBy,
+                            newAccountCode = newCode,
+                            password = password
+                        )
+                    },
+                    onSignOut = performSignOut
+                )
             } else {
                 val roomsList = (roomsState as? UiState.Success)?.data ?: emptyList()
                 val unreadCount = notifications.count { !it.read }
+                val pendingFriendsCount = incomingFriendRequests.count { it.status == "PENDING" }
 
                 // Priority 1: Active Chat Room full screen
                 val joinedRoom = activeRoom
                 if (joinedRoom != null) {
                     val canBroadcastMusic =
                         account.parsedRole == UserRole.OWNER ||
-                        joinedRoom.creatorId == account.userId ||
-                        account.userId in joinedRoom.moderatorIds
+                            joinedRoom.creatorId == account.userId ||
+                            account.userId in joinedRoom.moderatorIds
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         ChatRoomScreen(
@@ -287,13 +391,23 @@ private fun AuthenticatedShell(
                             members = roomMembers,
                             messages = roomMessages,
                             micSeats = micSeats,
+                            rouletteState = roomRoulette,
                             recentGiftBanner = recentGiftBanner,
+                            globalGiftEvent = latestGlobalGift,
+                            joinToastName = joinToastName,
                             connectedVoicePeers = connectedVoicePeers,
                             musicState = musicState,
+                            musicMutedLocally = musicMutedLocally,
+                            micsMutedLocally = micsMutedLocally,
+                            isRoomBusy = isRoomBusy,
                             onDismissGiftBanner = { roomViewModel.dismissGiftBanner() },
+                            onDismissGlobalGift = { dismissedGlobalGiftId = latestGlobalGift?.id },
+                            onDismissJoinToast = { roomViewModel.dismissJoinToast() },
                             onLeaveRoom = { roomViewModel.exitActiveRoom() },
                             onSendMessage = { text -> roomViewModel.sendMessage(account, text) },
                             onDeleteMessage = { msgId -> roomViewModel.deleteMessage(msgId) },
+                            onClearChatForMe = { roomViewModel.clearChatForMe() },
+                            onClearAllRoomMessages = { roomViewModel.clearAllRoomMessages() },
                             onPinMessage = { sender, text -> roomViewModel.pinMessage(sender, text) },
                             onTakeMicSeat = { idx, perm -> roomViewModel.takeMicSeat(idx, account, perm) },
                             onLeaveMicSeat = { idx -> roomViewModel.leaveMicSeat(idx) },
@@ -301,52 +415,57 @@ private fun AuthenticatedShell(
                             onModAdminMuteSeat = { seat, mute -> roomViewModel.modAdminMuteSeat(seat, mute) },
                             onModToggleSeatLock = { seat -> roomViewModel.modToggleSeatLock(seat) },
                             onToggleMicsLocked = { roomViewModel.toggleMicsLocked(joinedRoom) },
+                            onToggleMicsMutedLocally = { roomViewModel.toggleIncomingMicsMute() },
+                            onToggleMusicMuteLocally = { roomViewModel.toggleMusicMuteLocally() },
                             onSendGift = { rUid, rName, gift -> roomViewModel.sendGift(account, rUid, rName, gift) },
+                            onAddFriendFromMember = { member ->
+                                val profile = publicProfiles.firstOrNull { it.userId == member.userId }
+                                    ?: PublicProfile(
+                                        userId = member.userId,
+                                        referralCode = member.referralCode,
+                                        displayName = member.displayName,
+                                        avatarKey = member.avatarKey,
+                                        avatarUrl = member.avatarUrl,
+                                        avatarFrameKey = member.avatarFrameKey,
+                                        nameColorKey = member.nameColorKey,
+                                        disableFriendRequests = member.disableFriendRequests,
+                                        hideProfileInfo = member.hideProfileInfo
+                                    )
+                                mainViewModel.sendFriendRequest(account, profile)
+                            },
+                            onJoinRoulette = { roomViewModel.joinRoulette(account) },
+                            onConfigureRoulette = { entryPts, prizePts ->
+                                roomViewModel.configureRoulette(entryPts, prizePts)
+                            },
+                            onClaimRoomEarnings = { roomViewModel.claimRoomOwnerEarnings(joinedRoom.id) },
+                            onClaimAppOwnerProfit = { roomViewModel.claimAppOwnerProfit(joinedRoom.id) },
                             onKickMember = { member -> roomViewModel.kickMember(joinedRoom, member) },
                             onBanMember = { member -> roomViewModel.banMember(joinedRoom, member) },
                             onToggleMuteMember = { member -> roomViewModel.toggleMuteMember(joinedRoom, member) },
                             onToggleRoomModerator = { member -> roomViewModel.toggleRoomModerator(joinedRoom, member) },
-                            onUpdateRoomDetails = { name, desc, cover, micsLocked, locked ->
-                                roomViewModel.updateRoomDetails(joinedRoom.id, name, desc, cover, micsLocked, locked)
-                            },
-                            onDeleteOrCloseRoom = { deletePerm ->
-                                roomViewModel.deleteOrCloseRoom(joinedRoom.id, deletePerm)
+                            onUpdateRoomDetails = { name, desc, cover, coverUrl, micsLocked, locked ->
+                                roomViewModel.updateRoomDetails(joinedRoom.id, name, desc, cover, coverUrl, micsLocked, locked)
                             },
                             onUpdateRoomAnnouncement = { announcement ->
-                                roomViewModel.updateRoomAnnouncement(
-                                    joinedRoom.id,
-                                    announcement,
-                                    account.displayName
-                                )
+                                roomViewModel.updateRoomAnnouncement(joinedRoom.id, announcement, account.displayName)
                             },
                             onPlayPresetMusic = { preset ->
-                                roomViewModel.playPresetMusic(
-                                    preset,
-                                    account,
-                                    canBroadcastMusic
-                                )
+                                roomViewModel.playPresetMusic(preset, account, canBroadcastMusic)
                             },
                             onPlayLocalMusicFile = { uri ->
-                                roomViewModel.playLocalMusicFile(
-                                    uri,
-                                    account,
-                                    canBroadcastMusic
-                                )
+                                roomViewModel.playLocalMusicFile(uri, account, canBroadcastMusic)
                             },
                             onToggleMusicPlayback = {
-                                roomViewModel.toggleMusicPlayback(
-                                    account,
-                                    canBroadcastMusic
-                                )
+                                roomViewModel.toggleMusicPlayback(account, canBroadcastMusic)
                             },
                             onStopMusic = {
-                                roomViewModel.stopMusic(
-                                    account,
-                                    canBroadcastMusic
-                                )
+                                roomViewModel.stopMusic(account, canBroadcastMusic)
                             },
                             onSetMusicVolume = { volume ->
                                 roomViewModel.setMusicVolume(volume)
+                            },
+                            onDeleteOrCloseRoom = { deletePerm ->
+                                roomViewModel.deleteOrCloseRoom(joinedRoom.id, deletePerm)
                             }
                         )
 
@@ -408,8 +527,8 @@ private fun AuthenticatedShell(
                                 supportTickets = supportTickets,
                                 appConfig = appConfig,
                                 isBusy = isMainBusy,
-                                onGrantGems = { target, amt ->
-                                    mainViewModel.ownerGrantGems(target, amt)
+                                onGrantBalance = { target, gemsDelta, pointsDelta ->
+                                    mainViewModel.ownerGrantBalance(target, gemsDelta, pointsDelta)
                                 },
                                 onSetBanned = { target, banned ->
                                     mainViewModel.ownerSetBanned(target, banned)
@@ -453,16 +572,26 @@ private fun AuthenticatedShell(
                             if (!useRail) {
                                 NavigationBar {
                                     MainTab.entries.forEach { tab ->
+                                        val tabLabel = tab.label(labels)
                                         NavigationBarItem(
                                             selected = currentTab == tab,
                                             onClick = { currentTab = tab },
                                             icon = {
-                                                Icon(
-                                                    tab.icon,
-                                                    contentDescription = stringResource(tab.labelRes)
-                                                )
+                                                if (tab == MainTab.FRIENDS && pendingFriendsCount > 0) {
+                                                    BadgedBox(
+                                                        badge = {
+                                                            Badge(containerColor = RubyAlert) {
+                                                                Text(pendingFriendsCount.toString())
+                                                            }
+                                                        }
+                                                    ) {
+                                                        Icon(tab.icon, contentDescription = tabLabel)
+                                                    }
+                                                } else {
+                                                    Icon(tab.icon, contentDescription = tabLabel)
+                                                }
                                             },
-                                            label = { Text(stringResource(tab.labelRes)) },
+                                            label = { Text(tabLabel) },
                                             modifier = Modifier.testTag("nav_tab_${tab.route}")
                                         )
                                     }
@@ -478,18 +607,27 @@ private fun AuthenticatedShell(
                             if (useRail) {
                                 NavigationRail {
                                     Spacer(Modifier.height(12.dp))
-
                                     MainTab.entries.forEach { tab ->
+                                        val tabLabel = tab.label(labels)
                                         NavigationRailItem(
                                             selected = currentTab == tab,
                                             onClick = { currentTab = tab },
                                             icon = {
-                                                Icon(
-                                                    tab.icon,
-                                                    contentDescription = stringResource(tab.labelRes)
-                                                )
+                                                if (tab == MainTab.FRIENDS && pendingFriendsCount > 0) {
+                                                    BadgedBox(
+                                                        badge = {
+                                                            Badge(containerColor = RubyAlert) {
+                                                                Text(pendingFriendsCount.toString())
+                                                            }
+                                                        }
+                                                    ) {
+                                                        Icon(tab.icon, contentDescription = tabLabel)
+                                                    }
+                                                } else {
+                                                    Icon(tab.icon, contentDescription = tabLabel)
+                                                }
                                             },
-                                            label = { Text(stringResource(tab.labelRes)) },
+                                            label = { Text(tabLabel) },
                                             modifier = Modifier.testTag("rail_tab_${tab.route}")
                                         )
                                     }
@@ -502,92 +640,129 @@ private fun AuthenticatedShell(
                                     .fillMaxHeight(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
-                                Box(
+                                Column(
                                     modifier = Modifier
                                         .widthIn(max = 760.dp)
                                         .fillMaxSize()
                                 ) {
-                                    when (currentTab) {
-                                        MainTab.HOME -> HomeScreen(
-                                            account = account,
-                                            rooms = roomsList,
-                                            announcements = announcements,
-                                            unreadNotificationsCount = unreadCount,
-                                            baghdadDayIndex = mainViewModel.currentBaghdadDayIndex(),
-                                            isBusy = isMainBusy,
-                                            onClaimDailyReward = { mainViewModel.claimDailyReward() },
-                                            onOpenRoom = { room ->
-                                                roomViewModel.enterRoom(room.id, account, false) {}
-                                            },
-                                            onNavigateToRooms = { currentTab = MainTab.ROOMS },
-                                            onNavigateToStore = {
-                                                walletInitialTab = 2
-                                                currentTab = MainTab.WALLET
-                                            },
-                                            onNavigateToSupport = { subPage = SubPage.SUPPORT },
-                                            onNavigateToNotifications = { subPage = SubPage.NOTIFICATIONS },
-                                            onNavigateToOwnerPanel = { subPage = SubPage.OWNER_PANEL }
-                                        )
+                                    GlobalGiftBroadcastBanner(
+                                        event = latestGlobalGift,
+                                        onDismiss = { dismissedGlobalGiftId = latestGlobalGift?.id }
+                                    )
+                                    Crossfade(
+                                        targetState = currentTab,
+                                        animationSpec = tween(220),
+                                        label = "main_tab_crossfade",
+                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                    ) { tab ->
+                                        when (tab) {
+                                            MainTab.HOME -> HomeScreen(
+                                                account = account,
+                                                rooms = roomsList,
+                                                announcements = announcements,
+                                                unreadNotificationsCount = unreadCount,
+                                                baghdadDayIndex = mainViewModel.currentBaghdadDayIndex(),
+                                                isBusy = isMainBusy,
+                                                onClaimDailyReward = { mainViewModel.claimDailyReward() },
+                                                onClaimWheelPrize = { prize -> mainViewModel.claimWheelOfFortunePrize(prize) },
+                                                onOpenRoom = { room ->
+                                                    roomViewModel.enterRoom(room.id, account, false) {}
+                                                },
+                                                onNavigateToRooms = { currentTab = MainTab.ROOMS },
+                                                onNavigateToStore = {
+                                                    walletInitialTab = 2
+                                                    currentTab = MainTab.WALLET
+                                                },
+                                                onNavigateToSupport = { subPage = SubPage.SUPPORT },
+                                                onNavigateToNotifications = { subPage = SubPage.NOTIFICATIONS },
+                                                onNavigateToOwnerPanel = { subPage = SubPage.OWNER_PANEL }
+                                            )
 
-                                        MainTab.ROOMS -> RoomsListScreen(
-                                            account = account,
-                                            roomsState = roomsState,
-                                            roomCreationCost = appConfig.roomCreationCost,
-                                            isBusy = isRoomBusy,
-                                            onEnterRoom = { room ->
-                                                roomViewModel.enterRoom(room.id, account, false) {}
-                                            },
-                                            onCreateRoom = { name, desc, coverKey, coverUrl ->
-                                                roomViewModel.createRoom(
-                                                    name, desc, coverKey, coverUrl, account, false
-                                                ) {}
-                                            }
-                                        )
+                                            MainTab.ROOMS -> RoomsListScreen(
+                                                account = account,
+                                                roomsState = roomsState,
+                                                roomCreationCost = appConfig.roomCreationCost,
+                                                isBusy = isRoomBusy,
+                                                onEnterRoom = { room ->
+                                                    roomViewModel.enterRoom(room.id, account, false) {}
+                                                },
+                                                onCreateRoom = { name, desc, coverKey, coverUrl ->
+                                                    roomViewModel.createRoom(
+                                                        name, desc, coverKey, coverUrl, account, false
+                                                    ) {}
+                                                }
+                                            )
 
-                                        MainTab.FRIENDS -> FriendsScreen(
-                                            currentUserId = currentUserId,
-                                            friends = friends,
-                                            publicProfiles = publicProfiles,
-                                            onAddFriend = { mainViewModel.addFriend(it) },
-                                            onRemoveFriend = { mainViewModel.removeFriend(it) }
-                                        )
+                                            MainTab.FRIENDS -> FriendsScreen(
+                                                currentAccount = account,
+                                                friends = friends,
+                                                incomingRequests = incomingFriendRequests,
+                                                outgoingRequests = outgoingFriendRequests,
+                                                publicProfiles = publicProfiles,
+                                                referralSearchResult = referralSearchResult,
+                                                activeDmMessages = activeDmMessages,
+                                                isBusy = isMainBusy,
+                                                onSearchByReferralCode = { mainViewModel.searchByReferralCode(it) },
+                                                onClearReferralSearch = { mainViewModel.clearReferralSearch() },
+                                                onSendFriendRequest = { target -> mainViewModel.sendFriendRequest(account, target) },
+                                                onAcceptFriendRequest = { req -> mainViewModel.acceptFriendRequest(req, account) },
+                                                onDeleteFriendRequest = { reqId -> mainViewModel.deleteFriendRequest(reqId) },
+                                                onRemoveFriend = { uid -> mainViewModel.removeFriend(uid) },
+                                                onOpenDmChat = { friendUid -> mainViewModel.openDmWith(friendUid) },
+                                                onSendDirectMessage = { toUid, text, imgUrl ->
+                                                    mainViewModel.sendDirectMessage(account, toUid, text, imgUrl)
+                                                }
+                                            )
 
-                                        MainTab.WALLET -> WalletRewardsStoreScreen(
-                                            account = account,
-                                            transactions = transactions,
-                                            receivedGifts = receivedGifts,
-                                            baghdadDayIndex = mainViewModel.currentBaghdadDayIndex(),
-                                            isBusy = isMainBusy,
-                                            initialTab = walletInitialTab,
-                                            onClaimDailyReward = { mainViewModel.claimDailyReward() },
-                                            onNavigateToRooms = { currentTab = MainTab.ROOMS }
-                                        )
+                                            MainTab.WALLET -> WalletRewardsStoreScreen(
+                                                account = account,
+                                                transactions = transactions,
+                                                receivedGifts = receivedGifts,
+                                                baghdadDayIndex = mainViewModel.currentBaghdadDayIndex(),
+                                                isBusy = isMainBusy,
+                                                initialTab = walletInitialTab,
+                                                onClaimDailyReward = { mainViewModel.claimDailyReward() },
+                                                onClaimWheelPrize = { prize -> mainViewModel.claimWheelOfFortunePrize(prize) },
+                                                onNavigateToRooms = { currentTab = MainTab.ROOMS }
+                                            )
 
-                                        MainTab.PROFILE -> ProfileAndSettingsScreen(
-                                            account = account,
-                                            receivedGifts = receivedGifts,
-                                            friendsCount = friends.size,
-                                            unreadNotificationsCount = unreadCount,
-                                            fcmConnected = account.fcmToken.isNotBlank(),
-                                            darkThemeEnabled = darkThemeEnabled,
-                                            isBusy = isMainBusy,
-                                            onUpdateProfile = { name, uname, bio, aKey, aUrl, bgKey, bgUrl ->
-                                                mainViewModel.updateProfile(
-                                                    name, uname, bio, aKey, aUrl, bgKey, bgUrl
-                                                )
-                                            },
-                                            onUpdateNotificationSettings = { m, g, r, s, a ->
-                                                mainViewModel.updateNotificationSettings(m, g, r, s, a)
-                                            },
-                                            onSendTestPushNotification = {
-                                                mainViewModel.sendTestPushNotification(account)
-                                            },
-                                            onToggleDarkTheme = onDarkThemeChanged,
-                                            onOpenNotifications = { subPage = SubPage.NOTIFICATIONS },
-                                            onOpenSupport = { subPage = SubPage.SUPPORT },
-                                            onOpenOwnerPanel = { subPage = SubPage.OWNER_PANEL },
-                                            onSignOut = performSignOut
-                                        )
+                                            MainTab.PROFILE -> ProfileAndSettingsScreen(
+                                                account = account,
+                                                receivedGifts = receivedGifts,
+                                                friendsCount = friends.size,
+                                                unreadNotificationsCount = unreadCount,
+                                                fcmConnected = account.fcmToken.isNotBlank(),
+                                                darkThemeEnabled = darkThemeEnabled,
+                                                languagePrefs = languagePrefs,
+                                                isBusy = isMainBusy,
+                                                onUpdateProfile = { name, uname, bio, aKey, aUrl, frameKey, nameColorKey, bgKey, bgUrl ->
+                                                    mainViewModel.updateProfile(
+                                                        name, uname, bio, aKey, aUrl,
+                                                        frameKey, nameColorKey, bgKey, bgUrl
+                                                    )
+                                                },
+                                                onUpdatePrivacyAndDeviceSettings = { disableFriends, hideInfo, vib ->
+                                                    mainViewModel.updatePrivacyAndDeviceSettings(disableFriends, hideInfo, vib)
+                                                },
+                                                onSelectLanguage = { mainViewModel.selectLanguage(it) },
+                                                onSetIncludeArabic = { mainViewModel.setIncludeArabic(it) },
+                                                onSetIncludeEnglish = { mainViewModel.setIncludeEnglish(it) },
+                                                onUpdateNotificationSettings = { m, g, r, s, a ->
+                                                    mainViewModel.updateNotificationSettings(m, g, r, s, a)
+                                                },
+                                                onSendTestPushNotification = {
+                                                    mainViewModel.sendTestPushNotification(account)
+                                                },
+                                                onToggleDarkTheme = onDarkThemeChanged,
+                                                onOpenNotifications = { subPage = SubPage.NOTIFICATIONS },
+                                                onOpenSupport = { subPage = SubPage.SUPPORT },
+                                                onOpenOwnerPanel = { subPage = SubPage.OWNER_PANEL },
+                                                onUpdatePassword = { newPass ->
+                                                    mainViewModel.updateAccountPassword(account, newPass)
+                                                },
+                                                onSignOut = performSignOut
+                                            )
+                                        }
                                     }
                                 }
                             }

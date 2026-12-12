@@ -107,9 +107,9 @@ enum class NameColorPreset(val key: String, val arabicName: String, val colorHex
 }
 
 enum class RoomCoverPreset(val key: String, val arabicName: String) {
-    ROSES_GARDEN("roses_garden", "حديقة الورود"),
-    VIOLET_PRINCESS("violet_princess", "إطلالة البنفسج"),
-    PINK_PETALS("pink_petals", "بتلات الزهور"),
+    ROSES_GARDEN("roses_garden", "الورود الزرقاء"),
+    VIOLET_PRINCESS("violet_princess", "إشراقة الياقوت"),
+    PINK_PETALS("pink_petals", "شعار الديوان الأزرق"),
     MAJLIS("majlis", "المجلس الملكي"),
     VIP("vip", "صالة VIP"),
     BAGHDAD_NIGHT("baghdad_night", "ليالي السهر");
@@ -126,7 +126,7 @@ enum class RoomMusicPreset(
     val subtitleAr: String,
     val baseFreqHz: Double
 ) {
-    VIOLET_CHILL("violet_chill", "نغمات فيولا الهادئة", "موسيقى بنفسجية ناعمة للغرف", 246.94),
+    VIOLET_CHILL("violet_chill", "نغمات ديوان الهادئة", "موسيقى زرقاء هادئة للغرف", 246.94),
     BAGHDAD_CALM("baghdad_calm", "أوتار بغداد الهادئة", "مقام هادئ وأجواء دافئة", 220.0),
     ROYAL_MAJLIS("royal_majlis", "موسيقى المجلس الملكي", "إيقاع عربي فخم للمجالس", 261.63),
     NIGHT_LOUNGE("night_lounge", "ليالي الفخامة", "ألحان ليلية هادئة للدردشة", 196.0);
@@ -138,10 +138,10 @@ enum class RoomMusicPreset(
 }
 
 enum class ProfileBgPreset(val key: String, val arabicName: String, val subtitleAr: String) {
-    VIOLET_ROSES("violet_roses", "زهور البنفسج", "باقة ورد بنفسجية وذهبية ساحرة"),
-    VIOLET_BEAUTY("violet_beauty", "أزهار الكرز", "إطلالة وردية حالمة مع أضواء النيون"),
-    ROYAL_NAVY_GOLD("royal_navy_gold", "الشعار البنفسجي الملكي", "بنفسجي عميق مع تاج الألماس"),
-    NAVY_GEOMETRIC("navy_geometric", "هندسة فيولا", "تدرج أرجواني مع خطوط ذهبية"),
+    VIOLET_ROSES("violet_roses", "الورود الزرقاء", "زهور زرقاء لامعة وذهب ملكي"),
+    VIOLET_BEAUTY("violet_beauty", "إشراقة الياقوت", "أمواج زرقاء متألقة مع أضواء سماوية"),
+    ROYAL_NAVY_GOLD("royal_navy_gold", "الشعار الأزرق الملكي", "أزرق ملكي عميق مع تاج الألماس"),
+    NAVY_GEOMETRIC("navy_geometric", "هندسة الديوان", "تدرج أزرق ملكي مع خطوط ذهبية"),
     VIP_PALACE("vip_palace", "جناح VIP", "إضاءة احتفالية فاخرة"),
     BAGHDAD_NIGHTS("baghdad_nights", "ليالي السهر", "أجواء ليلية ساحرة");
 
@@ -187,7 +187,7 @@ fun computeUserBadges(
             id = "founder_owner",
             emoji = "👑",
             titleAr = "وسام المالك المؤسس",
-            descriptionAr = "كود #1 السيادي الحصري لمالك فيولا لايف",
+            descriptionAr = "كود #1 السيادي الحصري لمالك ديوان الأصدقاء",
             unlocked = account.parsedRole == UserRole.OWNER,
             tierLabel = if (account.parsedRole == UserRole.OWNER) "سيادي #1" else "حصري للمالك"
         ),
@@ -231,7 +231,7 @@ fun computeUserBadges(
         UserBadge(
             id = "daily_loyal",
             emoji = "🪻",
-            titleAr = "حضور فيولا اليومي",
+            titleAr = "حضور ديوان الأصدقاء اليومي",
             descriptionAr = "استلام مكافأة النقاط والجواهر اليومية",
             unlocked = account.lastClaimDayIndex > 0L,
             tierLabel = if (account.lastClaimDayIndex > 0L) "نشط" else "بانتظار المطالبة"

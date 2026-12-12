@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -71,6 +72,12 @@ fun SplashScreen(onFinished: () -> Unit) {
         label = "halo_scale"
     )
 
+    val entryBlueDeep = Color(0xFF040E29)
+    val entryBlueRoyal = Color(0xFF0A2158)
+    val entryBlueGlow = Color(0xFF123A88)
+    val entryCyanHalo = Color(0xFF38BDF8)
+    val entrySkyText = Color(0xFFBAE6FD)
+
     LaunchedEffect(Unit) {
         scale.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         alpha.animateTo(1f, animationSpec = tween(420))
@@ -83,7 +90,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(ViolaNightDeep, ViolaRoyalBg, ViolaSurface)
+                    listOf(entryBlueDeep, entryBlueRoyal, entryBlueGlow)
                 )
             )
             .safeDrawingPadding(),
@@ -99,24 +106,31 @@ fun SplashScreen(onFinished: () -> Unit) {
             Box(contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
-                        .size(188.dp)
+                        .size(196.dp)
                         .scale(haloPulse)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
-                                listOf(MagentaNeon.copy(alpha = 0.36f), VioletLight.copy(alpha = 0.10f), androidx.compose.ui.graphics.Color.Transparent)
+                                listOf(
+                                    entryCyanHalo.copy(alpha = 0.42f),
+                                    Color(0xFF60A5FA).copy(alpha = 0.14f),
+                                    Color.Transparent
+                                )
                             )
                         )
                 )
                 Surface(
-                    modifier = Modifier.size(164.dp),
+                    modifier = Modifier.size(170.dp),
                     shape = CircleShape,
-                    color = ViolaNightDeep,
-                    border = BorderStroke(3.dp, GoldBright.copy(alpha = 0.85f)),
-                    shadowElevation = 20.dp
+                    color = entryBlueDeep,
+                    border = BorderStroke(
+                        3.dp,
+                        Brush.linearGradient(listOf(entryCyanHalo, GoldBright, Color(0xFF60A5FA)))
+                    ),
+                    shadowElevation = 22.dp
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_viola_brand_1797060522006),
+                        painter = painterResource(id = R.drawable.img_diwan_blue_entry_1797081762531),
                         contentDescription = labels.appTitle,
                         modifier = Modifier.fillMaxSize().clip(CircleShape),
                         contentScale = ContentScale.Crop
@@ -125,29 +139,30 @@ fun SplashScreen(onFinished: () -> Unit) {
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "VIOLA LIVE",
+                text = "ديوان الأصدقاء",
                 style = MaterialTheme.typography.displaySmall,
                 color = GoldBright,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = labels.appTitle,
-                style = MaterialTheme.typography.headlineSmall,
-                color = PinkBlossom
+                text = "DIWAN AL-ASDIQA",
+                style = MaterialTheme.typography.titleMedium,
+                color = entrySkyText,
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.brand_tagline),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = entrySkyText.copy(alpha = 0.88f),
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(14.dp))
             Surface(
-                color = MagentaNeon.copy(alpha = 0.22f),
+                color = entryCyanHalo.copy(alpha = 0.18f),
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.2.dp, GoldBright.copy(alpha = 0.7f))
+                border = BorderStroke(1.2.dp, entryCyanHalo.copy(alpha = 0.78f))
             ) {
                 Text(
                     text = "👑 الإصدار الذهبي • v${BuildConfig.VERSION_NAME}",
@@ -201,12 +216,18 @@ fun AuthScreen(
         )
     }
 
+    val entryBlueDeep = Color(0xFF040E29)
+    val entryBlueRoyal = Color(0xFF0A2158)
+    val entryBlueGlow = Color(0xFF123A88)
+    val entryCyanHalo = Color(0xFF38BDF8)
+    val entrySkyText = Color(0xFFBAE6FD)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(ViolaNightDeep, ViolaRoyalBg, ViolaSurface)
+                    listOf(entryBlueDeep, entryBlueRoyal, entryBlueGlow)
                 )
             )
             .safeDrawingPadding()
@@ -220,29 +241,46 @@ fun AuthScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
-                modifier = Modifier.size(112.dp),
-                shape = CircleShape,
-                border = BorderStroke(2.5.dp, GoldRoyal.copy(alpha = 0.85f))
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_viola_brand_1797060522006),
-                    contentDescription = "فيولا لايف",
-                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                    contentScale = ContentScale.Crop
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(136.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(entryCyanHalo.copy(alpha = 0.34f), Color.Transparent)
+                            )
+                        )
                 )
+                Surface(
+                    modifier = Modifier.size(118.dp),
+                    shape = CircleShape,
+                    color = entryBlueDeep,
+                    border = BorderStroke(
+                        2.5.dp,
+                        Brush.linearGradient(listOf(entryCyanHalo, GoldRoyal, Color(0xFF60A5FA)))
+                    ),
+                    shadowElevation = 14.dp
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_diwan_blue_entry_1797081762531),
+                        contentDescription = "ديوان الأصدقاء",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "فيولا لايف • VIOLA LIVE",
+                text = "ديوان الأصدقاء",
                 style = MaterialTheme.typography.headlineMedium,
                 color = GoldBright,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "مجالس الصوت • الروليت • عجلة الحظ • v${BuildConfig.VERSION_NAME}",
+                text = "DIWAN AL-ASDIQA • مجالس الصوت والروليت • v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = PinkBlossom,
+                color = entrySkyText,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(18.dp))

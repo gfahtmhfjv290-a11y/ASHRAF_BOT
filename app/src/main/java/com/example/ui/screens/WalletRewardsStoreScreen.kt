@@ -83,7 +83,7 @@ fun WalletRewardsStoreScreen(
                                     .padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("أرصدتك الحالية في فيولا لايف", style = MaterialTheme.typography.labelLarge, color = PinkBlossom)
+                                Text("أرصدتك الحالية في ديوان الأصدقاء", style = MaterialTheme.typography.labelLarge, color = PinkBlossom)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)

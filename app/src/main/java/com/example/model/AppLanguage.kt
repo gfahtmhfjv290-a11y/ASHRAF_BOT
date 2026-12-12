@@ -58,7 +58,7 @@ data class LocalizedLabels(
 fun localizedLabelsFor(lang: AppLanguage): LocalizedLabels = when (lang) {
     AppLanguage.EN -> LocalizedLabels(
         lang = lang,
-        appTitle = "Viola Live",
+        appTitle = "Diwan Al-Asdiqa",
         navHome = "Home",
         navRooms = "Rooms",
         navFriends = "Friends",
@@ -77,7 +77,7 @@ fun localizedLabelsFor(lang: AppLanguage): LocalizedLabels = when (lang) {
     )
     AppLanguage.TR -> LocalizedLabels(
         lang = lang,
-        appTitle = "Viola Live",
+        appTitle = "Diwan Al-Asdiqa",
         navHome = "Ana Sayfa",
         navRooms = "Odalar",
         navFriends = "Arkadaşlar",
@@ -96,7 +96,7 @@ fun localizedLabelsFor(lang: AppLanguage): LocalizedLabels = when (lang) {
     )
     AppLanguage.FR -> LocalizedLabels(
         lang = lang,
-        appTitle = "Viola Live",
+        appTitle = "Diwan Al-Asdiqa",
         navHome = "Accueil",
         navRooms = "Salons",
         navFriends = "Amis",
@@ -115,7 +115,7 @@ fun localizedLabelsFor(lang: AppLanguage): LocalizedLabels = when (lang) {
     )
     AppLanguage.KU -> LocalizedLabels(
         lang = lang,
-        appTitle = "ڤیۆلا لایڤ",
+        appTitle = "دیوانی هاوڕێیان",
         navHome = "سەرەکی",
         navRooms = "ژوورەکان",
         navFriends = "هاوڕێیان",
@@ -134,7 +134,7 @@ fun localizedLabelsFor(lang: AppLanguage): LocalizedLabels = when (lang) {
     )
     AppLanguage.AR -> LocalizedLabels(
         lang = lang,
-        appTitle = "فيولا لايف",
+        appTitle = "ديوان الأصدقاء",
         navHome = "الرئيسية",
         navRooms = "الغرف",
         navFriends = "الأصدقاء",

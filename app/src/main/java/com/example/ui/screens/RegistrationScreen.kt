@@ -98,7 +98,7 @@ fun RegistrationCompletionScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "إكمال بيانات حسابك في فيولا لايف",
+                            text = "إكمال بيانات حسابك في ديوان الأصدقاء",
                             style = MaterialTheme.typography.titleLarge,
                             color = GoldBright,
                             fontWeight = FontWeight.Bold

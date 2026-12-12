@@ -47,7 +47,7 @@ object NotificationHelper {
                 "رسائل الغرف الفورية",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "إشعارات الرسائل الجديدة داخل غرف فيولا لايف"
+                description = "إشعارات الرسائل الجديدة داخل غرف ديوان الأصدقاء"
                 enableVibration(false)
             },
             NotificationChannel(
@@ -79,7 +79,7 @@ object NotificationHelper {
                 "الإعلانات الرسمية",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "إعلانات تطبيق فيولا لايف الرسمية"
+                description = "إعلانات تطبيق ديوان الأصدقاء الرسمية"
                 enableVibration(false)
             },
             NotificationChannel(
@@ -170,7 +170,7 @@ object NotificationHelper {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setColor(0xFF9333EA.toInt())
+            .setColor(0xFF0284C7.toInt())
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
@@ -220,9 +220,9 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_ashraf_logo)
-            .setContentTitle("⏰ انتهى مؤقت الـ 24 ساعة — فيولا لايف")
+            .setContentTitle("⏰ انتهى مؤقت الـ 24 ساعة — ديوان الأصدقاء")
             .setContentText("تعمل الآن: $songTitle")
-            .setColor(0xFF9333EA.toInt())
+            .setColor(0xFF0284C7.toInt())
             .setOngoing(true)
             .setAutoCancel(false)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

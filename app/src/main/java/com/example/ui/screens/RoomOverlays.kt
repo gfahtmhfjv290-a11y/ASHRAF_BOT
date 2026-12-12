@@ -288,7 +288,7 @@ fun RoomRouletteDialog(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_roulette_winner_1797060522799),
+                                painter = painterResource(id = R.drawable.img_diwan_sapphire_glow_1797082190870),
                                 contentDescription = "لقد فزت بالجولة",
                                 modifier = Modifier.fillMaxWidth().height(115.dp),
                                 contentScale = ContentScale.Crop

@@ -51,8 +51,8 @@ private val ViolaLightColorScheme = lightColorScheme(
     surface = LightSurface,
     onSurface = VioletMidnight,
     surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = Color(0xFF5B3F85),
-    outline = Color(0xFFD8C6F5),
+    onSurfaceVariant = Color(0xFF1E3A8A),
+    outline = Color(0xFF93C5FD),
     error = RubyAlert,
     onError = WhiteCrisp
 )

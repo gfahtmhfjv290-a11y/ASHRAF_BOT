@@ -51,7 +51,7 @@ fun RoomsListScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("غرف فيولا لايف", style = MaterialTheme.typography.headlineSmall, color = GoldBright)
+                    Text("غرف ديوان الأصدقاء", style = MaterialTheme.typography.headlineSmall, color = GoldBright)
                     Text(
                         text = "ابحث بكود الغرفة (#1 أو 4599) أو الاسم",
                         style = MaterialTheme.typography.bodySmall,

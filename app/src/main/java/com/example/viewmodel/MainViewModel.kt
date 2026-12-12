@@ -294,7 +294,7 @@ class MainViewModel(
                         referralCode = newAccountCode.trim(),
                         passwordHash = hash
                     )
-                    _actionMessage.value = "مرحباً بك في فيولا لايف! تم تفعيل الحساب وحفظ كلمة المرور"
+                    _actionMessage.value = "مرحباً بك في ديوان الأصدقاء! تم تفعيل الحساب وحفظ كلمة المرور"
                 }
                 .onFailure { err -> _actionMessage.value = err.message ?: friendlyArabicError(err) }
             _isBusy.value = false
@@ -408,7 +408,7 @@ class MainViewModel(
         NotificationHelper.showNotification(
             context = appContext,
             notifType = "ANNOUNCEMENT",
-            title = "إشعار فيولا لايف 🪻",
+            title = "إشعار ديوان الأصدقاء 💙",
             body = "الإشعارات تعمل بنجاح يا ${account.displayName}!",
             vibrate = account.vibrationEnabled
         )

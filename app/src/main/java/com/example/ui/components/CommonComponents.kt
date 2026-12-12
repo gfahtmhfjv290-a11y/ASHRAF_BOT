@@ -375,12 +375,12 @@ fun RoomCoverImage(
         )
     } else {
         val resId = when (coverKey) {
-            RoomCoverPreset.ROSES_GARDEN.key -> R.drawable.img_bg_roses_glam_1797060524837
-            RoomCoverPreset.VIOLET_PRINCESS.key -> R.drawable.img_bg_violet_beauty_1797060522880
-            RoomCoverPreset.PINK_PETALS.key -> R.drawable.img_viola_brand_1797060522006
+            RoomCoverPreset.ROSES_GARDEN.key -> R.drawable.img_diwan_blue_roses_1797082193507
+            RoomCoverPreset.VIOLET_PRINCESS.key -> R.drawable.img_diwan_sapphire_glow_1797082190870
+            RoomCoverPreset.PINK_PETALS.key -> R.drawable.img_diwan_blue_entry_1797081762531
             RoomCoverPreset.VIP.key -> R.drawable.img_room_vip
             RoomCoverPreset.BAGHDAD_NIGHT.key -> R.drawable.img_room_music
-            else -> R.drawable.img_bg_roses_glam_1797060524837
+            else -> R.drawable.img_diwan_blue_roses_1797082193507
         }
         Image(
             painter = painterResource(id = resId),
@@ -414,24 +414,24 @@ fun ProfileBackdropBanner(
             when (ProfileBgPreset.fromKey(bgKey)) {
                 ProfileBgPreset.VIOLET_ROSES -> {
                     Image(
-                        painter = painterResource(id = R.drawable.img_bg_roses_glam_1797060524837),
-                        contentDescription = "زهور البنفسج",
+                        painter = painterResource(id = R.drawable.img_diwan_blue_roses_1797082193507),
+                        contentDescription = "الورود الزرقاء الملكية",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 }
                 ProfileBgPreset.VIOLET_BEAUTY -> {
                     Image(
-                        painter = painterResource(id = R.drawable.img_bg_violet_beauty_1797060522880),
-                        contentDescription = "أزهار الكرز",
+                        painter = painterResource(id = R.drawable.img_diwan_sapphire_glow_1797082190870),
+                        contentDescription = "إشراقة الياقوت الأزرق",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 }
                 ProfileBgPreset.ROYAL_NAVY_GOLD -> {
                     Image(
-                        painter = painterResource(id = R.drawable.img_viola_brand_1797060522006),
-                        contentDescription = "الشعار الملكي",
+                        painter = painterResource(id = R.drawable.img_diwan_blue_entry_1797081762531),
+                        contentDescription = "الشعار الأزرق الملكي",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )

@@ -321,7 +321,7 @@ fun HomeScreen(
                     EmptyStateView(
                         icon = Icons.Filled.RecordVoiceOver,
                         title = "لا توجد غرف نشطة حالياً",
-                        subtitle = "انتقل إلى تبويب الغرف لإنشاء أول غرفة صوتية في فيولا لايف."
+                        subtitle = "انتقل إلى تبويب الغرف لإنشاء أول غرفة صوتية في ديوان الأصدقاء."
                     )
                 }
             }
@@ -354,11 +354,11 @@ fun WheelOfFortuneDialog(
     val prizes = remember { listOf(500L, 1_000L, 2_500L, 5_000L, 10_000L, 20_000L) }
     val sliceColors = remember {
         listOf(
-            Color(0xFF7E22CE),
-            Color(0xFFDB2777),
-            Color(0xFF9333EA),
-            Color(0xFFE11D48),
-            Color(0xFF6B21A8),
+            Color(0xFF0284C7),
+            Color(0xFF1D4ED8),
+            Color(0xFF0EA5E9),
+            Color(0xFF2563EB),
+            Color(0xFF0369A1),
             Color(0xFFD97706)
         )
     }
@@ -372,7 +372,7 @@ fun WheelOfFortuneDialog(
         containerColor = ViolaNightDeep,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("🎡 عجلة الحظ — فيولا لايف", color = GoldBright, fontWeight = FontWeight.Bold)
+                Text("🎡 عجلة الحظ — ديوان الأصدقاء", color = GoldBright, fontWeight = FontWeight.Bold)
             }
         },
         text = {

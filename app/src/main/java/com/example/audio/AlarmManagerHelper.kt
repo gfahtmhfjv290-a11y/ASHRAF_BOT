@@ -99,7 +99,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmPlaybackController.startAlarmRing(context, songUri)
                 NotificationHelper.showAlarmNotification(
                     context = context,
-                    songTitle = songTitle.ifBlank { "نغمة منبه فيولا لايف" }
+                    songTitle = songTitle.ifBlank { "نغمة منبه ديوان الأصدقاء" }
                 )
             }
         }

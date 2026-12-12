@@ -280,7 +280,7 @@ fun ProfileAndSettingsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("النبذة الشخصية", style = MaterialTheme.typography.labelSmall, color = PinkBlossom)
                                     Text(
-                                        text = account.bio.ifBlank { "أضف نبذة شخصية تعبر عنك في فيولا لايف..." },
+                                        text = account.bio.ifBlank { "أضف نبذة شخصية تعبر عنك في ديوان الأصدقاء..." },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = WhiteCrisp
                                     )

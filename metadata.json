@@ -1,6 +1,6 @@
 {
-  "name": "فيولا لايف",
-  "description": "تطبيق فيولا لايف (Viola Live) للدردشة الصوتية المباشرة والغرف البنفسجية والروليت وعجلة الحظ ونظام الإحالات والهدايا المتحركة.",
+  "name": "ديوان الأصدقاء",
+  "description": "تطبيق ديوان الأصدقاء (Diwan Al-Asdiqa) للدردشة الصوتية المباشرة والغرف والروليت وعجلة الحظ ونظام الإحالات والهدايا المتحركة.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

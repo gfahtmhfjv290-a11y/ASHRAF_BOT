@@ -57,7 +57,7 @@ class AshrafRepository(
 
             if (!snap.exists()) {
                 val baseName = currentUser.displayName?.takeIf { it.isNotBlank() }
-                    ?: if (isVerifiedOwner) "أشرف" else "عضو فيولا"
+                    ?: if (isVerifiedOwner) "أشرف" else "عضو الديوان"
                 val safeDisplayName = baseName.take(45)
                 val emailPrefix = currentUser.email
                     ?.substringBefore("@")
@@ -79,7 +79,7 @@ class AshrafRepository(
                     "registrationCompleted" to false,
                     "displayName" to safeDisplayName,
                     "username" to username,
-                    "bio" to if (isVerifiedOwner) "مؤسس ومالك تطبيق فيولا لايف" else "عضو في فيولا لايف",
+                    "bio" to if (isVerifiedOwner) "مؤسس ومالك تطبيق ديوان الأصدقاء" else "عضو في ديوان الأصدقاء",
                     "avatarKey" to AvatarPreset.CROWN_GOLD.key,
                     "avatarUrl" to avatarUrl,
                     "avatarFrameKey" to AvatarFramePreset.PURPLE_ROSES.key,
@@ -114,7 +114,7 @@ class AshrafRepository(
                     "referralCode" to initialCode,
                     "displayName" to safeDisplayName,
                     "username" to username,
-                    "bio" to if (isVerifiedOwner) "مؤسس ومالك تطبيق فيولا لايف" else "عضو في فيولا لايف",
+                    "bio" to if (isVerifiedOwner) "مؤسس ومالك تطبيق ديوان الأصدقاء" else "عضو في ديوان الأصدقاء",
                     "avatarKey" to AvatarPreset.CROWN_GOLD.key,
                     "avatarUrl" to avatarUrl,
                     "avatarFrameKey" to AvatarFramePreset.PURPLE_ROSES.key,
@@ -715,7 +715,7 @@ class AshrafRepository(
                         mapOf(
                             "userId" to uid,
                             "notifType" to "REWARD",
-                            "title" to "مكافأة فيولا اليومية 💎✨",
+                            "title" to "مكافأة ديوان الأصدقاء اليومية 💎✨",
                             "body" to "تمت إضافة $gemsReward جوهرة و $pointsReward نقطة إلى رصيدك!",
                             "read" to false,
                             "createdAt" to FieldValue.serverTimestamp()

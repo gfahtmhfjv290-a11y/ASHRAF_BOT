@@ -346,7 +346,7 @@ fun FriendsScreen(
                     }
 
                     item {
-                        Text("أعضاء فيولا لايف", style = MaterialTheme.typography.titleMedium, color = PinkBlossom)
+                        Text("أعضاء ديوان الأصدقاء", style = MaterialTheme.typography.titleMedium, color = PinkBlossom)
                     }
                     val others = publicProfiles.filter { it.userId != currentAccount.userId }.filter {
                         val q = referralQuery.trim()
